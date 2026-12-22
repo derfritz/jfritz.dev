@@ -627,6 +627,8 @@ nav a[aria-current="page"] {
 .prose h3,
 .prose hr,
 .prose pre,
+.prose .card,
+.prose .card-wrap,
 .prose .pic.wide,
 .prose .pic.full,
 .prose .gallery {
@@ -850,6 +852,75 @@ nav a[aria-current="page"] {
 
 .gallery .pic {
   margin: 0;
+}
+
+/* static build-time link preview cards (X/Twitter oEmbed and OpenGraph) */
+
+.card {
+  display: grid;
+  gap: 0.45rem;
+  margin: 1.6em 0;
+  padding: 0.95rem 1.15rem;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+}
+
+.card-x {
+  border-left: 3px solid var(--accent);
+}
+
+.card:hover {
+  border-color: var(--accent);
+  color: inherit;
+}
+
+.card:hover .card-title,
+.card:hover .card-meta span:last-child {
+  color: var(--accent);
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--dim);
+  font: 400 0.7rem/1.3 var(--mono);
+  text-transform: uppercase;
+}
+
+.card-title {
+  font-size: 1.1rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.card-desc {
+  color: var(--dim);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.card-body {
+  font-size: 1.05rem;
+  line-height: 1.48;
+}
+
+.card-wrap {
+  margin: 1.6em 0;
+}
+
+.card-wrap .card {
+  margin: 0;
+}
+
+.card-note {
+  margin-top: 0.5rem;
+  color: var(--dim);
+  font: italic 300 0.96rem/1.4 var(--sans);
+  letter-spacing: -0.01em;
+  text-transform: none;
 }
 
 .share,

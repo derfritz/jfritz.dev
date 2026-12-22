@@ -21,9 +21,11 @@ Text flows naturally beside floated images on desktop while collapsing cleanly i
 > Simplicity is a prerequisite for reliability.
 > — Edsger W. Dijkstra
 
-## Links, code, and tables
+## Links, cards, code, and tables
 
-External links like [GitHub](https://github.com/derfritz) open in a new tab automatically; internal links like [the homepage](/) stay in the same tab.
+External links like [GitHub](https://github.com/derfritz) open in a new tab automatically; internal links like [the homepage](/) stay in the same tab. Use `[card](url)` on its own line to opt in to a static build-time preview card (zero tracking scripts):
+
+[card](https://x.com/mitsuhiko/status/2126295596277596307?s=20 "ouch, stings a little")
 
 ```typescript
 // Build-time syntax highlighting: zero JS shipped to the reader

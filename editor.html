@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blog Studio — jfritz.dev (local)</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" href="/style.css">
+<style>
+  html, body { height: 100%; overflow: hidden; }
+  .studio {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ink);
+    font: 400 0.72rem/1 var(--mono);
+    text-transform: uppercase;
+  }
+  .topbar .brand {
+    font-weight: 600;
+    margin-right: 4px;
+    text-decoration: none;
+  }
+  .topbar .path {
+    color: var(--dim);
+    text-transform: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar .spacer { margin-left: auto; }
+  .topbar .status { color: var(--dim); }
+  .topbar .status.dirty { color: var(--accent); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0.45em 0.7em;
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: 400 0.72rem/1 var(--mono);
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active, .btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .btn.accent { border-color: var(--accent); color: var(--accent); }
+  .btn.accent:hover { background: var(--accent); color: var(--on-accent); }
+  .seg { display: inline-flex; }
+  .seg .btn { border-radius: 0; margin-left: -1px; }
+  .seg .btn:first-child { border-radius: 2px 0 0 2px; margin-left: 0; }
+  .seg .btn:last-child { border-radius: 0 2px 2px 0; }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+  }
+  .workspace.mode-write,
+  .workspace.mode-preview { grid-template-columns: 230px minmax(0, 1fr); }
+  .workspace.mode-write .preview-pane { display: none; }
+  .workspace.mode-write .editor-pane { border-right: 0; }
+  .workspace.mode-preview .editor-pane { display: none; }
+  .workspace.no-rail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .workspace.no-rail .rail { display: none; }
+  .workspace.no-rail.mode-write,
+  .workspace.no-rail.mode-preview { grid-template-columns: minmax(0, 1fr); }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--ink);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ink);
+    font: 400 0.72rem/1 var(--mono);
+    text-transform: uppercase;
+  }
+  .post-list {
+    overflow-y: auto;
+    flex: 1;
+  }
+  .post-list button {
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .post-list button:hover { background: var(--chip); }
+  .post-list button.active {
+    background: var(--chip);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .post-list .pt {
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .post-list .pm {
+    display: flex;
+    justify-content: space-between;
+    color: var(--dim);
+    font: 400 0.65rem/1 var(--mono);
+    text-transform: uppercase;
+  }
+  .post-list .pm .is-draft { color: var(--accent); }
+
+  .editor-pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--ink);
+    min-height: 0;
+    position: relative;
+  }
+  .meta-form {
+    display: grid;
+    gap: 6px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--ink);
+  }
+  .meta-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8.5rem 9rem;
+    gap: 6px;
+  }
+  .meta-form input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    font: 400 0.88rem/1.25 var(--sans);
+  }
+  .meta-form input.title-in {
+    font-size: 1.05rem;
+    font-weight: 500;
+  }
+  .meta-form input.mono-in {
+    font: 400 0.76rem/1.25 var(--mono);
+  }
+  .meta-form input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--ink);
+    background: color-mix(in srgb, var(--chip) 45%, transparent);
+  }
+  .tb-btn {
+    padding: 4px 7px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    background: none;
+    color: inherit;
+    font: 400 0.72rem/1 var(--mono);
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .tb-btn:hover { border-color: var(--ink); background: var(--paper); }
+  .tb-sep { width: 1px; height: 16px; background: color-mix(in srgb, var(--ink) 30%, transparent); margin: 0 3px; }
+  .tb-select {
+    padding: 3px 6px;
+    border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+    border-radius: 2px;
+    background: var(--paper);
+    color: inherit;
+    font: 400 0.7rem/1 var(--mono);
+    text-transform: uppercase;
+  }
+  .tb-hint {
+    margin-left: auto;
+    color: var(--dim);
+    font: 400 0.65rem/1 var(--mono);
+    text-transform: uppercase;
+  }
+
+  .md-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .md-wrap.dropping::after {
+    content: "Drop image to upload into post folder";
+    position: absolute;
+    inset: 10px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--accent);
+    background: color-mix(in srgb, var(--paper) 90%, transparent);
+    font: 400 0.85rem/1 var(--mono);
+    text-transform: uppercase;
+    color: var(--accent);
+    pointer-events: none;
+  }
+  #md {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    padding: 16px 18px 40vh;
+    border: 0;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font: 400 0.92rem/1.62 var(--mono);
+    tab-size: 2;
+  }
+  #md:focus { outline: none; }
+
+  .ac-menu {
+    position: absolute;
+    z-index: 30;
+    min-width: 240px;
+    max-width: 340px;
+    max-height: 240px;
+    overflow-y: auto;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    display: none;
+  }
+  .ac-menu.open { display: block; }
+  .ac-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 0.76rem/1.25 var(--mono);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ac-item span.desc { color: var(--dim); font-size: 0.68rem; }
+  .ac-item.selected, .ac-item:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .ac-item.selected span.desc, .ac-item:hover span.desc { color: var(--on-accent); opacity: 0.8; }
+
+  .preview-pane {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 24px clamp(16px, 3vw, 40px) 80px;
+    min-height: 0;
+  }
+  .preview-pane .post { margin-top: 0; }
+  /* Keep wide/full previews constrained cleanly inside the split preview column */
+  .preview-pane .pic.wide,
+  .preview-pane .pic.full {
+    width: 100%;
+    margin-left: 0;
+    transform: none;
+  }
+
+  @media (max-width: 64rem) {
+    .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .workspace.mode-write,
+    .workspace.mode-preview { grid-template-columns: minmax(0, 1fr); }
+    .rail { display: none; }
+    .workspace.show-rail { grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); }
+    .workspace.show-rail .rail { display: flex; }
+    .meta-row { grid-template-columns: minmax(0, 1fr) 7.5rem; }
+    .meta-row input:last-child { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<div class="studio">
+  <header class="topbar">
+    <button type="button" class="btn" id="toggle-rail" title="Toggle posts sidebar">Posts</button>
+    <a class="brand" href="/">jfritz.dev</a>
+    <span class="path" id="file-path">No post selected</span>
+    <span class="spacer"></span>
+    <span class="status" id="status">Ready</span>
+    <div class="seg" role="group" aria-label="View mode">
+      <button type="button" class="btn active" data-view="split">Split</button>
+      <button type="button" class="btn" data-view="write">Write</button>
+      <button type="button" class="btn" data-view="preview">Preview</button>
+    </div>
+    <button type="button" class="btn" id="btn-draft">Draft</button>
+    <button type="button" class="btn primary" id="btn-save" title="Save (Cmd/Ctrl+S)">Save</button>
+    <a class="btn" id="btn-open" href="/blog/" target="_blank" rel="noopener">Open ↗</a>
+    <button type="button" class="btn" id="btn-theme">Theme: Auto</button>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <aside class="rail">
+      <div class="rail-head">
+        <span>/ Posts</span>
+        <button type="button" class="btn accent" id="btn-new">+ New</button>
+      </div>
+      <div class="post-list" id="post-list"></div>
+    </aside>
+
+    <section class="editor-pane">
+      <div class="meta-form">
+        <div class="meta-row">
+          <input id="in-title" class="title-in" type="text" placeholder="Post title">
+          <input id="in-date" class="mono-in" type="text" placeholder="YYYY-MM-DD">
+          <input id="in-tag" class="mono-in" type="text" placeholder="Tag (optional)">
+        </div>
+        <input id="in-preamble" type="text" placeholder="Preamble (shown under title, in link previews, and on /blog)">
+      </div>
+
+      <div class="toolbar" role="toolbar" aria-label="Formatting">
+        <button type="button" class="tb-btn" data-act="h2" title="Heading 2">H2</button>
+        <button type="button" class="tb-btn" data-act="h3" title="Heading 3">H3</button>
+        <span class="tb-sep"></span>
+        <button type="button" class="tb-btn" data-act="bold" title="Bold (Cmd+B)"><b>B</b></button>
+        <button type="button" class="tb-btn" data-act="italic" title="Italic (Cmd+I)"><i>I</i></button>
+        <button type="button" class="tb-btn" data-act="code" title="Inline code (Cmd+E)">`</button>
+        <button type="button" class="tb-btn" data-act="link" title="Link (Cmd+K)">Link</button>
+        <button type="button" class="tb-btn" data-act="card" title="Link / X preview card">Card</button>
+        <span class="tb-sep"></span>
+        <button type="button" class="tb-btn" data-act="quote" title="Quote with attribution">Quote</button>
+        <button type="button" class="tb-btn" data-act="codeblock" title="Code block">Code</button>
+        <button type="button" class="tb-btn" data-act="table" title="Table">Table</button>
+        <span class="tb-sep"></span>
+        <button type="button" class="tb-btn" id="btn-img" title="Upload image into post folder">Image</button>
+        <select id="img-place" class="tb-select" title="Image placement modifier">
+          <option value="">Inline</option>
+          <option value="#wide">#wide</option>
+          <option value="#full">#full</option>
+          <option value="#left">#left</option>
+          <option value="#right">#right</option>
+          <option value="#right,w=220">#right 220px</option>
+        </select>
+        <input type="file" id="file-in" accept="image/*" hidden>
+        <span class="tb-hint">Type / or ![ or ```</span>
+      </div>
+
+      <div class="md-wrap" id="md-wrap">
+        <textarea id="md" spellcheck="true" placeholder="Write Markdown here… Type / for slash commands, ![ for local images, ``` for code languages, or paste/drop screenshots directly."></textarea>
+        <div class="ac-menu" id="ac-menu" role="listbox"></div>
+      </div>
+    </section>
+
+    <section class="preview-pane" id="preview-pane">
+      <article class="post">
+        <header class="post-head">
+          <p class="post-meta" id="pv-meta"></p>
+          <h1 id="pv-title"></h1>
+          <p class="lede" id="pv-preamble" hidden></p>
+        </header>
+        <div class="prose" id="pv-body"></div>
+      </article>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const els = {
+  ws: $('#workspace'),
+  list: $('#post-list'),
+  path: $('#file-path'),
+  status: $('#status'),
+  title: $('#in-title'),
+  date: $('#in-date'),
+  tag: $('#in-tag'),
+  preamble: $('#in-preamble'),
+  md: $('#md'),
+  mdWrap: $('#md-wrap'),
+  ac: $('#ac-menu'),
+  draftBtn: $('#btn-draft'),
+  openBtn: $('#btn-open'),
+  imgPlace: $('#img-place'),
+  fileIn: $('#file-in'),
+  pvMeta: $('#pv-meta'),
+  pvTitle: $('#pv-title'),
+  pvPreamble: $('#pv-preamble'),
+  pvBody: $('#pv-body'),
+  pvPane: $('#preview-pane'),
+};
+
+let current = null;
+let isDraft = true;
+let dirty = false;
+let localAssets = [];
+let sharedAssets = [];
+let previewTimer = 0;
+let autosaveTimer = 0;
+let acState = null;
+
+const SLASH_ITEMS = [
+  { label: '/h2', desc: 'Section heading', insert: '## ' },
+  { label: '/h3', desc: 'Subheading', insert: '### ' },
+  { label: '/quote', desc: 'Quote + attribution', insert: '> Quote text.\n> — Author\n' },
+  { label: '/code', desc: 'TypeScript code block', insert: '```typescript\n\n```\n', back: 5 },
+  { label: '/py', desc: 'Python code block', insert: '```python\n\n```\n', back: 5 },
+  { label: '/java', desc: 'Java code block', insert: '```java\n\n```\n', back: 5 },
+  { label: '/wide', desc: 'Wide image figure', insert: '![Alt text](image.png#wide "Caption")\n', back: 25 },
+  { label: '/right', desc: 'Floated right image', insert: '![Alt text](image.png#right,w=220 "Caption")\n', back: 32 },
+  { label: '/left', desc: 'Floated left image', insert: '![Alt text](image.png#left,w=220 "Caption")\n', back: 31 },
+  { label: '/table', desc: 'Markdown table', insert: '| Column | Value |\n| --- | --- |\n| Row | Data |\n' },
+  { label: '/card', desc: 'Link / X card + optional comment', insert: '[card](https:// "comment")\n', back: 12 },
+  { label: '/hr', desc: 'Horizontal rule', insert: '---\n\n' },
+];
+
+const LANGS = ['typescript', 'java', 'python', 'kotlin', 'bash', 'sql', 'json', 'yaml', 'html', 'css', 'go', 'rust'];
+
+function setStatus(text, isDirty = false) {
+  els.status.textContent = text;
+  els.status.classList.toggle('dirty', isDirty);
+}
+
+function updateDraftButton() {
+  els.draftBtn.textContent = isDraft ? 'Status: Draft' : 'Status: Published';
+  els.draftBtn.classList.toggle('accent', isDraft);
+  els.draftBtn.classList.toggle('active', !isDraft);
+}
+
+function getPayload() {
+  return {
+    slug: current,
+    meta: {
+      title: els.title.value.trim(),
+      date: els.date.value.trim(),
+      preamble: els.preamble.value.trim(),
+      tag: els.tag.value.trim(),
+      draft: isDraft,
+    },
+    body: els.md.value,
+  };
+}
+
+async function loadList(selectSlug) {
+  const res = await fetch('/_api/posts');
+  const posts = await res.json();
+  els.list.innerHTML = '';
+  for (const p of posts) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = p.slug === (selectSlug || current) ? 'active' : '';
+    b.innerHTML = `<span class="pt"></span><span class="pm"><span>${p.date}</span><span class="${p.draft ? 'is-draft' : ''}">${p.draft ? 'Draft' : 'Live'}</span></span>`;
+    b.querySelector('.pt').textContent = p.title;
+    b.addEventListener('click', () => openPost(p.slug));
+    els.list.appendChild(b);
+  }
+  if (!current && posts.length) {
+    const hashSlug = location.hash.slice(1);
+    const initial = posts.find((p) => p.slug === hashSlug) ? hashSlug : posts[0].slug;
+    await openPost(initial);
+  }
+}
+
+async function openPost(slug) {
+  if (dirty && current) await savePost(true);
+  const res = await fetch('/_api/post?slug=' + encodeURIComponent(slug));
+  if (!res.ok) return;
+  const data = await res.json();
+  current = data.slug;
+  location.hash = current;
+  els.path.textContent = data.path;
+  els.title.value = data.meta.title || '';
+  els.date.value = data.meta.date || '';
+  els.tag.value = data.meta.tag || '';
+  els.preamble.value = data.meta.preamble || '';
+  els.md.value = data.body || '';
+  isDraft = !!data.meta.draft;
+  localAssets = data.assets || [];
+  sharedAssets = data.sharedAssets || [];
+  els.openBtn.href = `/blog/${current}/`;
+  dirty = false;
+  updateDraftButton();
+  setStatus('Saved');
+  loadList(current);
+  renderPreview();
+}
+
+async function renderPreview() {
+  if (!current) return;
+  const res = await fetch('/_api/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(getPayload()),
+  });
+  if (!res.ok) return;
+  const d = await res.json();
+  els.pvTitle.textContent = d.title || 'Untitled';
+  els.pvMeta.innerHTML =
+    `<time>■ ${d.date || ''}</time><span>${d.minutes} min read</span>` +
+    (d.tag ? `<span class="tag">${escapeHtml(d.tag)}</span>` : '') +
+    (d.draft ? `<span class="tag">Draft</span>` : '');
+  if (d.preambleHtml) {
+    els.pvPreamble.innerHTML = d.preambleHtml;
+    els.pvPreamble.hidden = false;
+  } else {
+    els.pvPreamble.hidden = true;
+  }
+  els.pvBody.innerHTML = d.bodyHtml;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function savePost(silent = false) {
+  if (!current) return;
+  setStatus('Saving…', true);
+  const res = await fetch('/_api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(getPayload()),
+  });
+  const d = await res.json();
+  if (res.ok) {
+    dirty = false;
+    setStatus(silent ? 'Autosaved' : 'Saved');
+    loadList(current);
+  } else {
+    setStatus('Error: ' + (d.error || 'save failed'), true);
+  }
+}
+
+function markDirty() {
+  dirty = true;
+  setStatus('Unsaved', true);
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(renderPreview, 120);
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => savePost(true), 1200);
+}
+
+for (const inp of [els.title, els.date, els.tag, els.preamble, els.md]) {
+  inp.addEventListener('input', markDirty);
+}
+
+// WYSIWYG toolbar actions
+function replaceSelection(before, after = '', placeholder = '') {
+  const ta = els.md;
+  const start = ta.selectionStart, end = ta.selectionEnd;
+  const sel = ta.value.slice(start, end) || placeholder;
+  const next = before + sel + after;
+  ta.setRangeText(next, start, end, 'select');
+  ta.selectionStart = start + before.length;
+  ta.selectionEnd = start + before.length + sel.length;
+  ta.focus();
+  markDirty();
+}
+
+function applyAction(act) {
+  if (act === 'bold') return replaceSelection('**', '**', 'bold text');
+  if (act === 'italic') return replaceSelection('*', '*', 'italic text');
+  if (act === 'code') return replaceSelection('`', '`', 'code');
+  if (act === 'h2') return replaceSelection('\n## ', '\n', 'Heading');
+  if (act === 'h3') return replaceSelection('\n### ', '\n', 'Subheading');
+  if (act === 'quote') return replaceSelection('\n> ', '\n> — Author\n', 'Quote text.');
+  if (act === 'codeblock') return replaceSelection('\n```typescript\n', '\n```\n', '// code');
+  if (act === 'table') return replaceSelection('\n| Column | Value |\n| --- | --- |\n| ', ' | Data |\n', 'Row');
+  if (act === 'link') {
+    const url = window.prompt('URL:', 'https://');
+    if (url) replaceSelection('[', `](${url})`, 'link text');
+  }
+  if (act === 'card') {
+    const url = window.prompt('URL to embed as a preview card:', 'https://');
+    if (url) {
+      const note = window.prompt('Optional comment under the card (leave blank to skip):', '') || '';
+      const suffix = note.trim() ? ` "${note.trim().replace(/"/g, "'")}"` : '';
+      replaceSelection(`\n[card](${url.trim()}${suffix})\n`, '', '');
+    }
+  }
+}
+
+document.querySelectorAll('[data-act]').forEach((b) => {
+  b.addEventListener('click', () => applyAction(b.dataset.act));
+});
+
+// Upload image (file picker, drag/drop, or clipboard paste)
+async function uploadFile(file) {
+  if (!current) return;
+  setStatus('Uploading image…', true);
+  const res = await fetch(`/_api/upload?slug=${encodeURIComponent(current)}&name=${encodeURIComponent(file.name || 'image.png')}`, {
+    method: 'POST',
+    body: file,
+  });
+  const d = await res.json();
+  if (!res.ok) return setStatus('Upload failed: ' + d.error, true);
+  if (!localAssets.includes(d.filename)) localAssets.push(d.filename);
+  const mod = els.imgPlace.value;
+  replaceSelection(`\n![`, `](${d.filename}${mod} "Caption")\n`, d.filename.replace(/\.[^.]+$/, '').replace(/-/g, ' '));
+  await savePost(true);
+  renderPreview();
+}
+
+$('#btn-img').addEventListener('click', () => els.fileIn.click());
+els.fileIn.addEventListener('change', () => {
+  if (els.fileIn.files[0]) uploadFile(els.fileIn.files[0]);
+  els.fileIn.value = '';
+});
+
+els.mdWrap.addEventListener('dragover', (e) => { e.preventDefault(); els.mdWrap.classList.add('dropping'); });
+els.mdWrap.addEventListener('dragleave', () => els.mdWrap.classList.remove('dropping'));
+els.mdWrap.addEventListener('drop', (e) => {
+  e.preventDefault();
+  els.mdWrap.classList.remove('dropping');
+  const file = [...(e.dataTransfer.files || [])].find((f) => f.type.startsWith('image/'));
+  if (file) uploadFile(file);
+});
+
+els.md.addEventListener('paste', (e) => {
+  const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith('image/'));
+  if (item) {
+    e.preventDefault();
+    const file = item.getAsFile();
+    if (file) uploadFile(file);
+  }
+});
+
+// Markdown autocomplete: / slash commands, ![ local images, ``` code languages
+function closeAC() {
+  acState = null;
+  els.ac.classList.remove('open');
+  els.ac.innerHTML = '';
+}
+
+function renderAC() {
+  if (!acState || !acState.items.length) return closeAC();
+  els.ac.innerHTML = '';
+  acState.items.forEach((it, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ac-item' + (idx === acState.index ? ' selected' : '');
+    b.innerHTML = `<span>${escapeHtml(it.label)}</span><span class="desc">${escapeHtml(it.desc || '')}</span>`;
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); acceptAC(idx); });
+    els.ac.appendChild(b);
+  });
+  // Position near top-left of editor cursor line
+  const before = els.md.value.slice(0, els.md.selectionStart);
+  const lines = before.split('\n');
+  const top = Math.min(els.mdWrap.clientHeight - 250, Math.max(24, (lines.length * 24) - els.md.scrollTop + 26));
+  const left = Math.min(els.mdWrap.clientWidth - 260, Math.max(18, lines[lines.length - 1].length * 8));
+  els.ac.style.top = top + 'px';
+  els.ac.style.left = left + 'px';
+  els.ac.classList.add('open');
+}
+
+function acceptAC(idx) {
+  if (!acState) return;
+  const it = acState.items[idx];
+  const ta = els.md;
+  ta.setRangeText(it.insert, acState.from, ta.selectionStart, 'end');
+  if (it.back) {
+    ta.selectionStart = ta.selectionEnd = ta.selectionStart - it.back;
+  }
+  closeAC();
+  ta.focus();
+  markDirty();
+}
+
+function updateAC() {
+  const ta = els.md;
+  const pos = ta.selectionStart;
+  if (pos !== ta.selectionEnd) return closeAC();
+  const lineStart = ta.value.lastIndexOf('\n', pos - 1) + 1;
+  const before = ta.value.slice(lineStart, pos);
+
+  // 1. Slash command at start of line
+  let m = before.match(/^\/([a-z0-9]*)$/i);
+  if (m) {
+    const q = m[1].toLowerCase();
+    const items = SLASH_ITEMS.filter((it) => it.label.slice(1).startsWith(q));
+    acState = { from: lineStart, items, index: 0 };
+    return renderAC();
+  }
+
+  // 2. Fenced code language after ```
+  m = before.match(/^```([a-z]*)$/i);
+  if (m) {
+    const q = m[1].toLowerCase();
+    const items = LANGS.filter((l) => l.startsWith(q)).map((l) => ({
+      label: l,
+      desc: 'code block',
+      insert: '```' + l + '\n\n```\n',
+      back: 5,
+    }));
+    acState = { from: lineStart, items, index: 0 };
+    return renderAC();
+  }
+
+  // 3. Image completion after ![
+  m = before.match(/!\[([^\]]*)$/);
+  if (m) {
+    const q = m[1].toLowerCase();
+    const all = [
+      ...localAssets.map((f) => ({ file: f, desc: 'post asset' })),
+      ...sharedAssets.map((f) => ({ file: f, desc: 'shared asset' })),
+    ];
+    const mod = els.imgPlace.value;
+    const items = all
+      .filter((a) => a.file.toLowerCase().includes(q))
+      .map((a) => ({
+        label: a.file,
+        desc: a.desc + (mod ? ' ' + mod : ''),
+        insert: `![${a.file.replace(/^.*\//, '').replace(/\.[^.]+$/, '')}](${a.file}${mod} "Caption")`,
+        back: 2,
+      }));
+    acState = { from: pos - m[0].length, items, index: 0 };
+    return renderAC();
+  }
+
+  closeAC();
+}
+
+els.md.addEventListener('keyup', (e) => {
+  if (['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
+  updateAC();
+});
+
+els.md.addEventListener('keydown', (e) => {
+  if (acState && acState.items.length) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); acState.index = (acState.index + 1) % acState.items.length; return renderAC(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); acState.index = (acState.index - 1 + acState.items.length) % acState.items.length; return renderAC(); }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return acceptAC(acState.index); }
+    if (e.key === 'Escape') { e.preventDefault(); return closeAC(); }
+  }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'b') { e.preventDefault(); applyAction('bold'); }
+    else if (k === 'i') { e.preventDefault(); applyAction('italic'); }
+    else if (k === 'e') { e.preventDefault(); applyAction('code'); }
+    else if (k === 'k') { e.preventDefault(); applyAction('link'); }
+  }
+});
+
+// Topbar controls
+addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    savePost(false);
+  }
+});
+
+$('#btn-save').addEventListener('click', () => savePost(false));
+$('#btn-draft').addEventListener('click', () => {
+  isDraft = !isDraft;
+  updateDraftButton();
+  savePost(false);
+  renderPreview();
+});
+
+$('#btn-new').addEventListener('click', async () => {
+  const title = window.prompt('New post title:');
+  if (!title || !title.trim()) return;
+  const tag = window.prompt('Optional topic tag (e.g. Engineering):', '') || '';
+  const res = await fetch('/_api/new', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: title.trim(), tag: tag.trim() }),
+  });
+  const d = await res.json();
+  if (!res.ok) return alert(d.error || 'Could not create post');
+  await openPost(d.slug);
+  els.md.focus();
+});
+
+$('#toggle-rail').addEventListener('click', () => {
+  if (matchMedia('(max-width: 64rem)').matches) els.ws.classList.toggle('show-rail');
+  else els.ws.classList.toggle('no-rail');
+});
+
+document.querySelectorAll('[data-view]').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    els.ws.classList.remove('mode-write', 'mode-preview');
+    if (b.dataset.view !== 'split') els.ws.classList.add('mode-' + b.dataset.view);
+  });
+});
+
+// Theme cycle synced with main site
+(() => {
+  const root = document.documentElement, btn = $('#btn-theme'), dark = matchMedia('(prefers-color-scheme: dark)');
+  const show = () => { btn.textContent = 'Theme: ' + ({ light: 'Light', dark: 'Dark' }[root.dataset.theme] || 'Auto'); };
+  show();
+  btn.addEventListener('click', () => {
+    const now = dark.matches ? 'dark' : 'light', other = dark.matches ? 'light' : 'dark';
+    const next = { auto: other, [other]: now, [now]: 'auto' }[root.dataset.theme || 'auto'];
+    if (next === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = next;
+    try { if (next === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch {}
+    show();
+  });
+})();
+
+loadList();
+</script>
+</body>
+</html>

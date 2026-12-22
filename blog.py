@@ -9,7 +9,8 @@ and updates the recent-posts list between <!-- blog --> markers in index.html.
     python3 blog.py                       # build published posts
     python3 blog.py --drafts              # build including draft: true posts
     python3 blog.py new "Post title"      # scaffold posts/<slug>/index.md (draft: true)
-    python3 blog.py serve                 # local preview at http://127.0.0.1:4175/ with auto-rebuild
+    python3 blog.py edit                  # open local WYSIWYG + Markdown studio at /_edit
+    python3 blog.py serve                 # local preview + studio at http://127.0.0.1:4175/
     python3 blog.py publish <slug>        # flip draft: true -> false and rebuild
 
 Frontmatter (optional, between --- lines at top of file):
@@ -29,6 +30,11 @@ Image placement in Markdown:
     ![alt](img.png#right,w=280 "Caption")  # float right with explicit max width (px)
     Two or more consecutive image lines in one paragraph render side by side in a grid.
     Raw HTML blocks (<figure>, <div>, <svg>, <aside>, <details>) pass through untouched.
+
+Explicit link preview cards (standalone line, cached in posts/_cards.json):
+    [card](https://x.com/user/status/123)                          # static X/Twitter card (zero trackers)
+    [card](https://x.com/user/status/123 "ouch, stings a little")  # with your aside/comment below the card
+    [card](https://example.com/article "Optional note")            # static OpenGraph link card
 """
 
 import argparse
@@ -36,6 +42,7 @@ import datetime
 import email.utils
 import html
 import http.server
+import json
 import math
 import os
 import re
@@ -43,11 +50,14 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 SITE = 'https://jfritz.dev'
 AUTHOR = 'Jürgen Fritz'
 POSTS_DIR = Path('posts')
+CARDS_CACHE = POSTS_DIR / '_cards.json'
 OUT_DIR = Path('blog')
 HOME_PAGE = Path('index.html')
 HOME_LIMIT = 5
@@ -64,6 +74,8 @@ RAW_HTML_RE = re.compile(
     re.I,
 )
 IMG_LINE_RE = re.compile(r'^!\[([^\]]*)\]\(([^\s")]+)(?:\s+"([^"]*)")?\)$')
+CARD_LINE_RE = re.compile(r'^\[card\]\((https?://[^\s")]+)(?:\s+"([^"]*)")?\)$', re.I)
+X_STATUS_RE = re.compile(r'^https?://(?:www\.|mobile\.)?(?:x\.com|twitter\.com)/([^/]+)/status/(\d+)', re.I)
 HEADING_RE = re.compile(r'^(#{1,6})\s+(.*?)\s*#*$')
 UL_RE = re.compile(r'^[-*+]\s+(.*)$')
 OL_RE = re.compile(r'^\d+\.\s+(.*)$')
@@ -322,6 +334,151 @@ def highlight_code(code, lang):
     return ''.join(parts)
 
 
+_CARDS = None
+
+
+def normalize_card_url(raw_url):
+    p = urllib.parse.urlsplit(raw_url.strip())
+    drop = {'s', 't', 'ref_src', 'ref_url', 'fbclid', 'gclid'}
+    qs = [
+        (k, v) for k, v in urllib.parse.parse_qsl(p.query, keep_blank_values=False)
+        if k.lower() not in drop and not k.lower().startswith('utm_')
+    ]
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, p.path, urllib.parse.urlencode(qs), p.fragment))
+
+
+def load_cards_cache():
+    global _CARDS
+    if _CARDS is None:
+        if CARDS_CACHE.exists():
+            try:
+                _CARDS = json.loads(CARDS_CACHE.read_text(encoding='utf-8'))
+            except Exception:
+                _CARDS = {}
+        else:
+            _CARDS = {}
+    return _CARDS
+
+
+def save_cards_cache():
+    if _CARDS is None:
+        return
+    POSTS_DIR.mkdir(parents=True, exist_ok=True)
+    CARDS_CACHE.write_text(json.dumps(_CARDS, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+
+
+def fetch_x_card(url, handle):
+    endpoint = 'https://publish.twitter.com/oembed?omit_script=true&url=' + urllib.parse.quote(url, safe='')
+    req = urllib.request.Request(endpoint, headers={'User-Agent': 'jfritz.dev blog'})
+    data = json.loads(urllib.request.urlopen(req, timeout=8).read().decode('utf-8'))
+    raw_html = data.get('html', '')
+    pm = re.search(r'<p[^>]*>(.*?)</p>', raw_html, re.S)
+    text = ''
+    if pm:
+        inner = re.sub(r'<br\s*/?>', '\n', pm.group(1), flags=re.I)
+        inner = re.sub(r'<[^>]+>', '', inner)
+        text = html.unescape(inner).strip()
+    date = ''
+    links = re.findall(r'<a[^>]*>([^<]+)</a>', raw_html)
+    if links:
+        date = html.unescape(links[-1]).strip()
+    return {
+        'kind': 'x',
+        'url': url,
+        'author': data.get('author_name', handle),
+        'handle': '@' + handle,
+        'text': text,
+        'date': date,
+    }
+
+
+def fetch_og_card(url):
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; jfritz.dev blog)'})
+    raw = urllib.request.urlopen(req, timeout=8).read(131072).decode('utf-8', errors='replace')
+    metas = {}
+    for tag in re.findall(r'<meta\b[^>]+>', raw, re.I):
+        km = re.search(r'(?:property|name)=["\']([^"\']+)["\']', tag, re.I)
+        vm = re.search(r'content=["\']([^"\']*)["\']', tag, re.I)
+        if km and vm:
+            metas.setdefault(km.group(1).lower(), html.unescape(vm.group(1)).strip())
+    tm = re.search(r'<title[^>]*>(.*?)</title>', raw, re.I | re.S)
+    title = metas.get('og:title') or metas.get('twitter:title') or (html.unescape(re.sub(r'\s+', ' ', tm.group(1))).strip() if tm else '')
+    desc = metas.get('og:description') or metas.get('twitter:description') or metas.get('description') or ''
+    domain = urllib.parse.urlsplit(url).netloc.removeprefix('www.')
+    site = metas.get('og:site_name') or domain
+    if not title:
+        title = url
+    return {
+        'kind': 'link',
+        'url': url,
+        'site': site,
+        'domain': domain,
+        'title': title,
+        'description': desc,
+    }
+
+
+def get_card_meta(raw_url):
+    url = normalize_card_url(raw_url)
+    cache = load_cards_cache()
+    if url in cache:
+        return cache[url]
+    xm = X_STATUS_RE.match(url)
+    try:
+        card = fetch_x_card(url, xm.group(1)) if xm else fetch_og_card(url)
+        cache[url] = card
+        save_cards_cache()
+        return card
+    except Exception:
+        domain = urllib.parse.urlsplit(url).netloc.removeprefix('www.')
+        return {
+            'kind': 'x' if xm else 'link',
+            'url': url,
+            'site': 'X' if xm else domain,
+            'domain': domain,
+            'author': '@' + xm.group(1) if xm else '',
+            'handle': '@' + xm.group(1) if xm else '',
+            'title': url,
+            'text': '',
+            'description': '',
+            'date': '',
+        }
+
+
+def render_card(raw_url, note=''):
+    url = raw_url.strip()
+    c = get_card_meta(url)
+    href = html.escape(c['url'], quote=True)
+    if c.get('kind') == 'x' and c.get('text'):
+        who = html.escape(c.get('author', ''))
+        handle = html.escape(c.get('handle', ''))
+        header_left = f'{who} · {handle}' if who and handle and who != handle else (who or handle or 'X')
+        date = html.escape(c.get('date', ''))
+        header_right = f'X · {date} ↗' if date else 'X ↗'
+        body = '<br>'.join(html.escape(line) for line in c['text'].split('\n'))
+        card_html = (
+            f'<a class="card card-x" href="{href}" target="_blank" rel="noopener">'
+            f'<span class="card-meta"><span>{header_left}</span><span>{header_right}</span></span>'
+            f'<span class="card-body">{body}</span>'
+            f'</a>'
+        )
+    else:
+        site = html.escape(c.get('site') or c.get('domain') or 'Link')
+        title = html.escape(c.get('title') or c['url'])
+        desc = html.escape(c.get('description') or '')
+        desc_html = f'<span class="card-desc">{desc}</span>' if desc else ''
+        card_html = (
+            f'<a class="card" href="{href}" target="_blank" rel="noopener">'
+            f'<span class="card-meta"><span>{site}</span><span>↗</span></span>'
+            f'<span class="card-title">{title}</span>'
+            f'{desc_html}'
+            f'</a>'
+        )
+    if note and note.strip():
+        return f'<figure class="card-wrap">{card_html}<figcaption class="card-note">{render_inline(note.strip())}</figcaption></figure>'
+    return card_html
+
+
 def split_table_row(line):
     row = line.strip()
     if row.startswith('|'):
@@ -460,6 +617,9 @@ def render_markdown(md):
                 out.append(figs[0])
             else:
                 out.append('<div class="gallery">' + ''.join(figs) + '</div>')
+        elif len(para) == 1 and CARD_LINE_RE.match(para[0]):
+            cm = CARD_LINE_RE.match(para[0])
+            out.append(render_card(cm.group(1), cm.group(2) or ''))
         else:
             out.append(f'<p>{render_inline(" ".join(para))}</p>')
 
@@ -963,17 +1123,165 @@ def latest_source_mtime():
     if POSTS_DIR.exists():
         for root, _, files in os.walk(POSTS_DIR):
             for f in files:
-                if not f.startswith('.'):
+                if not f.startswith('.') and f != '_cards.json':
                     stamp = max(stamp, (Path(root) / f).stat().st_mtime)
     return stamp
 
 
-def cmd_serve(port=4175):
+def strip_jpeg_metadata(data):
+    if not data.startswith(b'\xff\xd8'):
+        return data
+    out = bytearray(b'\xff\xd8')
+    i = 2
+    while i + 4 <= len(data) and data[i] == 0xFF:
+        m = data[i + 1]
+        if m == 0xDA:
+            out.extend(data[i:])
+            return bytes(out)
+        length = int.from_bytes(data[i + 2:i + 4], 'big')
+        if not (0xE1 <= m <= 0xEF or m == 0xFE):
+            out.extend(data[i:i + 2 + length])
+        i += 2 + length
+    return bytes(out)
+
+
+def find_post_source(slug):
+    """Resolve a slug safely inside POSTS_DIR, returning (md_path, asset_dir)."""
+    if not re.match(r'^[a-z0-9][a-z0-9-]*$', slug):
+        return None, None
+    posts_root = POSTS_DIR.resolve()
+    for md_path, asset_dir in (
+        (POSTS_DIR / slug / 'index.md', POSTS_DIR / slug),
+        (POSTS_DIR / f'{slug}.md', None),
+    ):
+        if md_path.exists() and posts_root in md_path.resolve().parents:
+            return md_path, asset_dir
+    # Also check YYYY-MM-DD-<slug> prefixed entries
+    if POSTS_DIR.exists():
+        for item in POSTS_DIR.iterdir():
+            m = re.match(r'^\d{4}-\d{2}-\d{2}-(.+)$', item.stem if item.is_file() else item.name)
+            if m and m.group(1) == slug:
+                if item.is_dir() and (item / 'index.md').exists():
+                    return item / 'index.md', item
+                if item.is_file() and item.suffix == '.md':
+                    return item, None
+    return None, None
+
+
+def serialize_post(meta, body):
+    def fmt(v):
+        v = str(v or '').strip()
+        if any(ch in v for ch in (':', '#', '\n')) or v.startswith(("'", '"')):
+            return '"' + v.replace('\\', '\\\\').replace('"', '\\"') + '"'
+        return v
+
+    lines = [
+        '---',
+        f"title: {fmt(meta.get('title', ''))}",
+        f"date: {fmt(meta.get('date') or datetime.date.today().isoformat())}",
+        f"preamble: {fmt(meta.get('preamble', ''))}",
+        f"tag: {fmt(meta.get('tag', ''))}",
+        f"draft: {'true' if meta.get('draft') else 'false'}",
+        '---',
+        '',
+    ]
+    return '\n'.join(lines) + body.lstrip('\n')
+
+
+def list_editor_assets(asset_dir):
+    exts = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif'}
+    local = []
+    if asset_dir and asset_dir.exists():
+        for f in sorted(asset_dir.iterdir()):
+            if f.is_file() and f.suffix.lower() in exts and not f.name.startswith('.'):
+                local.append(f.name)
+    shared = []
+    assets_root = Path('assets')
+    if assets_root.exists():
+        for f in sorted(assets_root.iterdir()):
+            if f.is_file() and f.suffix.lower() in exts and not f.name.startswith('.'):
+                shared.append(f'/assets/{f.name}')
+    return local, shared
+
+
+def cmd_serve(port=4175, open_editor=False):
     state = {'mtime': latest_source_mtime()}
     build(include_drafts=True)
+    editor_file = Path(__file__).with_name('editor.html')
 
     class Handler(http.server.SimpleHTTPRequestHandler):
+        def send_json(self, obj, status=200):
+            raw = json.dumps(obj).encode('utf-8')
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def read_body(self, limit=25 * 1024 * 1024):
+            n = int(self.headers.get('Content-Length', '0'))
+            if n > limit:
+                raise ValueError('Payload too large')
+            return self.rfile.read(n) if n > 0 else b''
+
         def do_GET(self):
+            parsed = urllib.parse.urlsplit(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            if path in ('/_edit', '/_edit/'):
+                if not editor_file.exists():
+                    self.send_error(404, 'editor.html not found')
+                    return
+                raw = editor_file.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+
+            if path == '/_api/posts':
+                posts = load_posts(include_drafts=True)
+                self.send_json([
+                    {
+                        'slug': p['slug'],
+                        'title': p['title'],
+                        'date': p['date'],
+                        'tag': p['tag'],
+                        'draft': p['draft'],
+                        'minutes': p['minutes'],
+                        'url': p['url'],
+                    }
+                    for p in posts
+                ])
+                return
+
+            if path == '/_api/post':
+                slug = (qs.get('slug') or [''])[0]
+                md_path, asset_dir = find_post_source(slug)
+                if not md_path:
+                    self.send_json({'error': 'Post not found'}, 404)
+                    return
+                raw = md_path.read_text(encoding='utf-8')
+                meta, body = parse_frontmatter(raw)
+                local_assets, shared_assets = list_editor_assets(asset_dir)
+                self.send_json({
+                    'slug': slug,
+                    'path': str(md_path),
+                    'meta': {
+                        'title': meta.get('title', ''),
+                        'date': meta.get('date') or datetime.date.fromtimestamp(md_path.stat().st_mtime).isoformat(),
+                        'preamble': meta.get('preamble') or meta.get('summary') or '',
+                        'tag': meta.get('tag', ''),
+                        'draft': meta.get('draft', 'false').lower() in ('true', 'yes', '1'),
+                    },
+                    'body': body.lstrip('\n'),
+                    'assets': local_assets,
+                    'sharedAssets': shared_assets,
+                })
+                return
+
             cur = latest_source_mtime()
             if cur > state['mtime']:
                 state['mtime'] = cur
@@ -984,6 +1292,113 @@ def cmd_serve(port=4175):
                     print(f'Build error: {exc}', file=sys.stderr)
             super().do_GET()
 
+        def do_POST(self):
+            parsed = urllib.parse.urlsplit(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            try:
+                if path == '/_api/preview':
+                    data = json.loads(self.read_body().decode('utf-8'))
+                    slug = data.get('slug', '')
+                    meta = data.get('meta') or {}
+                    body = data.get('body', '')
+                    rendered = render_markdown(body)
+                    if slug:
+                        # Rewrite relative image src paths to /blog/<slug>/<src> for live preview
+                        rendered = re.sub(
+                            r'(<img\b[^>]*\bsrc=")(?!https?://|/|data:)([^"]+)(")',
+                            rf'\1/blog/{slug}/\2\3',
+                            rendered,
+                        )
+                    words = len(re.findall(r'\b\w+\b', re.sub(r'```.*?```', '', body, flags=re.S)))
+                    minutes = max(1, math.ceil(words / 220))
+                    preamble_html = render_inline(meta.get('preamble', '')) if meta.get('preamble') else ''
+                    self.send_json({
+                        'title': meta.get('title', ''),
+                        'date': meta.get('date', ''),
+                        'tag': meta.get('tag', ''),
+                        'draft': bool(meta.get('draft')),
+                        'minutes': minutes,
+                        'preambleHtml': preamble_html,
+                        'bodyHtml': rendered,
+                    })
+                    return
+
+                if path == '/_api/save':
+                    data = json.loads(self.read_body().decode('utf-8'))
+                    slug = data.get('slug', '')
+                    md_path, _ = find_post_source(slug)
+                    if not md_path:
+                        if not re.match(r'^[a-z0-9][a-z0-9-]*$', slug):
+                            self.send_json({'error': 'Invalid slug'}, 400)
+                            return
+                        md_path = POSTS_DIR / slug / 'index.md'
+                        md_path.parent.mkdir(parents=True, exist_ok=True)
+                    content = serialize_post(data.get('meta') or {}, data.get('body', ''))
+                    md_path.write_text(content, encoding='utf-8')
+                    build(include_drafts=True, quiet=True)
+                    state['mtime'] = latest_source_mtime()
+                    self.send_json({'ok': True, 'slug': slug, 'path': str(md_path), 'url': f'/blog/{slug}/'})
+                    return
+
+                if path == '/_api/new':
+                    data = json.loads(self.read_body().decode('utf-8'))
+                    title = (data.get('title') or 'Untitled post').strip()
+                    slug = slugify(data.get('slug') or title)
+                    md_path = POSTS_DIR / slug / 'index.md'
+                    if md_path.exists():
+                        self.send_json({'error': f'Post "{slug}" already exists'}, 409)
+                        return
+                    md_path.parent.mkdir(parents=True, exist_ok=True)
+                    content = serialize_post({
+                        'title': title,
+                        'date': datetime.date.today().isoformat(),
+                        'preamble': '',
+                        'tag': (data.get('tag') or '').strip(),
+                        'draft': True,
+                    }, '')
+                    md_path.write_text(content, encoding='utf-8')
+                    build(include_drafts=True, quiet=True)
+                    state['mtime'] = latest_source_mtime()
+                    self.send_json({'ok': True, 'slug': slug, 'path': str(md_path)})
+                    return
+
+                if path == '/_api/upload':
+                    slug = (qs.get('slug') or [''])[0]
+                    raw_name = (qs.get('name') or ['image.png'])[0]
+                    md_path, asset_dir = find_post_source(slug)
+                    if not md_path:
+                        self.send_json({'error': 'Save or select a post first'}, 400)
+                        return
+                    if asset_dir is None:
+                        # Promote posts/<slug>.md to posts/<slug>/index.md so assets live next to it
+                        asset_dir = POSTS_DIR / slug
+                        asset_dir.mkdir(parents=True, exist_ok=True)
+                        new_md = asset_dir / 'index.md'
+                        shutil.move(str(md_path), str(new_md))
+                    stem = slugify(Path(raw_name).stem)
+                    ext = Path(raw_name).suffix.lower()
+                    if ext not in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif'):
+                        ext = '.png'
+                    fname = f'{stem}{ext}'
+                    i = 2
+                    while (asset_dir / fname).exists():
+                        fname = f'{stem}-{i}{ext}'
+                        i += 1
+                    payload = self.read_body()
+                    if ext in ('.jpg', '.jpeg'):
+                        payload = strip_jpeg_metadata(payload)
+                    (asset_dir / fname).write_bytes(payload)
+                    build(include_drafts=True, quiet=True)
+                    state['mtime'] = latest_source_mtime()
+                    self.send_json({'ok': True, 'filename': fname, 'url': f'/blog/{slug}/{fname}'})
+                    return
+
+                self.send_json({'error': 'Not found'}, 404)
+            except Exception as exc:
+                self.send_json({'error': str(exc)}, 500)
+
         def end_headers(self):
             self.send_header('Cache-Control', 'no-store')
             super().end_headers()
@@ -992,7 +1407,11 @@ def cmd_serve(port=4175):
             pass
 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
-    print(f'Serving http://127.0.0.1:{port}/ (drafts included, auto-rebuild on save; Ctrl+C to stop)')
+    print(f'Site preview:  http://127.0.0.1:{port}/')
+    print(f'Blog studio:   http://127.0.0.1:{port}/_edit')
+    print('(drafts included, auto-rebuild on save; Ctrl+C to stop)')
+    if open_editor:
+        webbrowser.open(f'http://127.0.0.1:{port}/_edit')
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -1024,8 +1443,12 @@ def main():
     p_pub.add_argument('slug', help='post slug or path to markdown file')
     p_pub.add_argument('--today', action='store_true', help='set date to today')
 
-    p_serve = sub.add_parser('serve', help='local preview server with drafts and auto-rebuild')
+    p_serve = sub.add_parser('serve', help='local preview server + /_edit studio with auto-rebuild')
     p_serve.add_argument('--port', type=int, default=4175, help='port (default: 4175)')
+
+    p_edit = sub.add_parser('edit', help='start local preview server and open /_edit studio in browser')
+    p_edit.add_argument('--port', type=int, default=4175, help='port (default: 4175)')
+    p_edit.add_argument('--no-open', action='store_true', help='do not launch browser automatically')
 
     args = parser.parse_args(argv)
     if args.cmd == 'build':
@@ -1036,6 +1459,8 @@ def main():
         cmd_publish(args.slug, update_date=args.today)
     elif args.cmd == 'serve':
         cmd_serve(port=args.port)
+    elif args.cmd == 'edit':
+        cmd_serve(port=args.port, open_editor=not args.no_open)
 
 
 if __name__ == '__main__':
