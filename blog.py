@@ -6,13 +6,16 @@ Reads posts/<slug>/index.md (with co-located images/assets) or posts/<slug>.md, 
   - blog/feed.xml           (RSS 2.0 feed)
 and updates the recent-posts list between <!-- blog --> markers in index.html.
 
-    python3 blog.py              # build published posts
-    python3 blog.py --drafts     # also include posts with draft: true (for local preview)
+    python3 blog.py                       # build published posts
+    python3 blog.py --drafts              # build including draft: true posts
+    python3 blog.py new "Post title"      # scaffold posts/<slug>/index.md (draft: true)
+    python3 blog.py serve                 # local preview at http://127.0.0.1:4175/ with auto-rebuild
+    python3 blog.py publish <slug>        # flip draft: true -> false and rebuild
 
-Frontmatter (between --- lines at top of file):
-    title: Post title
-    date: 2026-12-22
-    preamble: Short lead paragraph shown below the title, in link previews, and on /blog.
+Frontmatter (optional, between --- lines at top of file):
+    title: Post title            # defaults to first "# Heading" in the file
+    date: 2026-12-22             # defaults to YYYY-MM-DD- filename prefix or file mtime
+    preamble: Short lead shown below the title, in link previews, and on /blog.
     tag: Engineering             # optional
     draft: false                 # optional
 
@@ -32,10 +35,13 @@ import argparse
 import datetime
 import email.utils
 import html
+import http.server
 import math
 import os
 import re
 import shutil
+import subprocess
+import sys
 import urllib.parse
 from pathlib import Path
 
@@ -474,24 +480,52 @@ def load_posts(include_drafts=False):
         elif item.is_file() and item.suffix == '.md':
             entries.append((item.stem, item, None))
 
-    for slug, md_path, asset_dir in entries:
+    for raw_slug, md_path, asset_dir in entries:
         raw = md_path.read_text(encoding='utf-8')
         meta, body = parse_frontmatter(raw)
         is_draft = meta.get('draft', 'false').lower() in ('true', 'yes', '1')
         if is_draft and not include_drafts:
             continue
 
-        date_str = meta.get('date', '')
-        try:
-            date_obj = datetime.date.fromisoformat(date_str)
-        except ValueError:
-            raise SystemExit(f'{md_path}: invalid or missing date "{date_str}" (expected YYYY-MM-DD)')
+        # Optional YYYY-MM-DD- prefix in directory or filename
+        slug = raw_slug
+        file_date = ''
+        dm = re.match(r'^(\d{4}-\d{2}-\d{2})-(.+)$', raw_slug)
+        if dm:
+            file_date, slug = dm.group(1), dm.group(2)
 
-        title = meta.get('title')
+        date_str = meta.get('date') or file_date
+        if date_str:
+            try:
+                date_obj = datetime.date.fromisoformat(date_str)
+            except ValueError:
+                raise SystemExit(f'{md_path}: invalid date "{date_str}" (expected YYYY-MM-DD)')
+        else:
+            date_obj = datetime.date.fromtimestamp(md_path.stat().st_mtime)
+            date_str = date_obj.isoformat()
+
+        title = meta.get('title', '').strip()
         if not title:
-            raise SystemExit(f'{md_path}: missing title in frontmatter')
+            lines = body.replace('\r\n', '\n').split('\n')
+            for idx, ln in enumerate(lines):
+                if not ln.strip():
+                    continue
+                if ln.startswith('# '):
+                    title = ln[2:].strip()
+                    body = '\n'.join(lines[:idx] + lines[idx + 1:])
+                break
+        if not title:
+            title = slug.replace('-', ' ').capitalize()
 
         preamble = meta.get('preamble') or meta.get('summary') or ''
+        excerpt = preamble
+        if not excerpt:
+            for block in re.split(r'\n\s*\n', body.strip()):
+                s = block.strip()
+                if s and not s.startswith(('#', '```', '>', '!', '-', '*', '|', '<')) and not OL_RE.match(s):
+                    excerpt = ' '.join(s.splitlines())
+                    break
+
         tag = meta.get('tag', '')
         words = len(re.findall(r'\b\w+\b', re.sub(r'```.*?```', '', body, flags=re.S)))
         minutes = max(1, math.ceil(words / 220))
@@ -502,6 +536,7 @@ def load_posts(include_drafts=False):
             'date': date_str,
             'date_obj': date_obj,
             'preamble': preamble,
+            'excerpt': excerpt,
             'tag': tag,
             'draft': is_draft,
             'minutes': minutes,
@@ -602,7 +637,7 @@ addEventListener('keydown', (e) => {
 
 
 def render_post_page(post, newer, older):
-    desc = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', post['preamble'] or post['title'])
+    desc = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', post['excerpt'] or post['title'])
     desc = re.sub(r'[*_`~]', '', desc)
     tag_html = f'<span class="tag">{html.escape(post["tag"])}</span>' if post['tag'] else ''
     draft_badge = '<span class="tag">Draft</span>' if post['draft'] else ''
@@ -713,7 +748,7 @@ def render_blog_index(posts):
         items = []
         for p in posts:
             tag = f'<span class="tag">{html.escape(p["tag"])}</span>' if p['tag'] else '<span></span>'
-            pre = f'<p class="post-preamble">{render_inline(p["preamble"])}</p>' if p['preamble'] else ''
+            pre = f'<p class="post-preamble">{render_inline(p["excerpt"])}</p>' if p['excerpt'] else ''
             items.append(
                 f'  <article class="post-item">\n'
                 f'    <a class="post-row" href="{p["url"]}">'
@@ -844,12 +879,8 @@ def update_homepage(posts):
     HOME_PAGE.write_text(page[:a] + ('\n' + snippet + '\n' if snippet else '\n') + page[b:], encoding='utf-8')
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Build blog pages for jfritz.dev')
-    parser.add_argument('--drafts', action='store_true', help='include draft posts')
-    args = parser.parse_args()
-
-    posts = load_posts(include_drafts=args.drafts)
+def build(include_drafts=False, quiet=False):
+    posts = load_posts(include_drafts=include_drafts)
 
     if OUT_DIR.exists():
         shutil.rmtree(OUT_DIR)
@@ -874,7 +905,137 @@ def main():
     (OUT_DIR / 'index.html').write_text(render_blog_index(posts), encoding='utf-8')
     (OUT_DIR / 'feed.xml').write_text(render_rss(posts), encoding='utf-8')
     update_homepage(posts)
-    print(f'Built {len(posts)} post(s) into {OUT_DIR}/ and updated {HOME_PAGE}')
+    if not quiet:
+        print(f'Built {len(posts)} post(s) into {OUT_DIR}/ and updated {HOME_PAGE}')
+    return posts
+
+
+def cmd_new(title, tag='', custom_slug='', open_editor=False):
+    slug = slugify(custom_slug or title)
+    post_dir = POSTS_DIR / slug
+    md_path = post_dir / 'index.md'
+    if md_path.exists():
+        raise SystemExit(f'{md_path} already exists')
+    post_dir.mkdir(parents=True, exist_ok=True)
+    today = datetime.date.today().isoformat()
+    md_path.write_text(
+        f'---\n'
+        f'title: {title}\n'
+        f'date: {today}\n'
+        f'preamble:\n'
+        f'tag: {tag}\n'
+        f'draft: true\n'
+        f'---\n\n',
+        encoding='utf-8',
+    )
+    print(f'Created {md_path}')
+    print(f'Preview: python3 blog.py serve  ->  http://127.0.0.1:4175/blog/{slug}/')
+    if open_editor:
+        editor = os.environ.get('VISUAL') or os.environ.get('EDITOR')
+        if editor:
+            subprocess.run([editor, str(md_path)])
+
+
+def cmd_publish(target, update_date=False):
+    p = Path(target)
+    if p.is_file():
+        md_path = p
+    elif (POSTS_DIR / target / 'index.md').exists():
+        md_path = POSTS_DIR / target / 'index.md'
+    elif (POSTS_DIR / f'{target}.md').exists():
+        md_path = POSTS_DIR / f'{target}.md'
+    else:
+        raise SystemExit(f'Post not found: {target}')
+
+    raw = md_path.read_text(encoding='utf-8')
+    if re.search(r'(?m)^draft:\s*true\s*$', raw, re.I):
+        raw = re.sub(r'(?m)^draft:\s*true\s*$', 'draft: false', raw, count=1, flags=re.I)
+    if update_date:
+        today = datetime.date.today().isoformat()
+        raw = re.sub(r'(?m)^date:\s*\S+.*$', f'date: {today}', raw, count=1)
+    md_path.write_text(raw, encoding='utf-8')
+    build(include_drafts=False)
+    print(f'Published {md_path}. Ready to git commit & push.')
+
+
+def latest_source_mtime():
+    stamp = Path(__file__).stat().st_mtime
+    if POSTS_DIR.exists():
+        for root, _, files in os.walk(POSTS_DIR):
+            for f in files:
+                if not f.startswith('.'):
+                    stamp = max(stamp, (Path(root) / f).stat().st_mtime)
+    return stamp
+
+
+def cmd_serve(port=4175):
+    state = {'mtime': latest_source_mtime()}
+    build(include_drafts=True)
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            cur = latest_source_mtime()
+            if cur > state['mtime']:
+                state['mtime'] = cur
+                try:
+                    build(include_drafts=True, quiet=True)
+                    print('Rebuilt blog/')
+                except SystemExit as exc:
+                    print(f'Build error: {exc}', file=sys.stderr)
+            super().do_GET()
+
+        def end_headers(self):
+            self.send_header('Cache-Control', 'no-store')
+            super().end_headers()
+
+        def log_message(self, fmt, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    print(f'Serving http://127.0.0.1:{port}/ (drafts included, auto-rebuild on save; Ctrl+C to stop)')
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print('\nStopping preview server and restoring published build...')
+    finally:
+        server.server_close()
+        build(include_drafts=False)
+
+
+def main():
+    # Keep `python3 blog.py` and `python3 blog.py --drafts` working cleanly for CI and muscle memory.
+    argv = sys.argv[1:]
+    if not argv or (argv[0].startswith('-') and argv[0] not in ('-h', '--help')):
+        argv = ['build', *argv]
+
+    parser = argparse.ArgumentParser(description='Blog CLI for jfritz.dev')
+    sub = parser.add_subparsers(dest='cmd', required=True)
+
+    p_build = sub.add_parser('build', help='build blog pages into blog/ and update index.html')
+    p_build.add_argument('--drafts', action='store_true', help='include draft posts')
+
+    p_new = sub.add_parser('new', help='scaffold a new draft post in posts/<slug>/index.md')
+    p_new.add_argument('title', help='post title')
+    p_new.add_argument('--tag', default='', help='optional topic tag (e.g. Engineering)')
+    p_new.add_argument('--slug', default='', help='optional custom URL slug')
+    p_new.add_argument('--edit', action='store_true', help='open in $EDITOR after creating')
+
+    p_pub = sub.add_parser('publish', help='set draft: false on a post and rebuild')
+    p_pub.add_argument('slug', help='post slug or path to markdown file')
+    p_pub.add_argument('--today', action='store_true', help='set date to today')
+
+    p_serve = sub.add_parser('serve', help='local preview server with drafts and auto-rebuild')
+    p_serve.add_argument('--port', type=int, default=4175, help='port (default: 4175)')
+
+    args = parser.parse_args(argv)
+    if args.cmd == 'build':
+        build(include_drafts=args.drafts)
+    elif args.cmd == 'new':
+        cmd_new(args.title, tag=args.tag, custom_slug=args.slug, open_editor=args.edit)
+    elif args.cmd == 'publish':
+        cmd_publish(args.slug, update_date=args.today)
+    elif args.cmd == 'serve':
+        cmd_serve(port=args.port)
 
 
 if __name__ == '__main__':
