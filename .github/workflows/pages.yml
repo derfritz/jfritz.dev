@@ -1,11 +1,14 @@
-# Publishes the site to GitHub Pages on every push to main.
-# The only thing it adds is impressum.html, which is kept in a repository secret instead of the
-# public source: it carries a private address and phone number.
+# Publishes the site to GitHub Pages on every push to main, and once a day.
+# It adds impressum.html, which is kept in a repository secret instead of the public source: it carries a
+# private address and phone number. And it re-punches the card in the Roles section, so the
+# GitHub row and the rows that run until now stay current; the daily run is there for that alone.
 name: Deploy to Pages
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -25,6 +28,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Punch the card
+        run: python3 punchcard.py || echo "::warning::GitHub could not be read, the committed punch card ships as it is"
 
       - name: Assemble the site
         env:

@@ -1,3 +1,19 @@
 .DS_Store
 # the legal notice is added at deploy time from a secret, so the address stays out of the public source
 impressum.html
+.claude/
+draft/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+node_modules/
+.venv/
+venv/
+__pycache__/
+dist/
+build/
+.next/
+target/

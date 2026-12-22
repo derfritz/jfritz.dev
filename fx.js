@@ -1,8 +1,7 @@
 /*! fx.js: all the drama on this site lives in this file. The page is the straight man.
  *
  *   click          a very small "click" next to the cursor
- *   double click   DOUBLE CLICK! on a jagged burst, the way the 1966 Batman series settled its fights
- *   hold still     "uh oh" swells at the cursor, strains, overheats and bursts. A black hole opens where
+ *   hold still     "click" swells at the cursor, strains, overheats and bursts. A black hole opens where
  *                  it was and eats the page: every glyph, the photo, the icons, every box and hairline
  *   keep holding   what it ate becomes its accretion disk. The end state is Gargantua, turning for as long
  *                  as the button stays down
@@ -28,7 +27,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---- timing and feel
 const HOLD = 220;      // ms a press has to rest before anything starts to strain
-const CHARGE = 1680;   // ms of uh oh, so the bang lands 1.9s after the press
+const CHARGE = 1680;   // ms of the big click, so the bang lands 1.9s after the press
 const DEFLATE = 150;   // ms to let the air out when the button comes up too early
 const RESTORE = 400;   // ms from release to the real DOM being back
 const BEAT = 240;      // ms of nothing before "wtf". Comedy is mostly waiting.
@@ -52,14 +51,12 @@ html[data-fx="hole"],html[data-fx="hole"] *{cursor:none!important}
 .fx-root{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;pointer-events:none;overflow:hidden}
 .fx-root canvas,.fx-dim{position:absolute;left:0;top:0;width:100%;height:100%;display:none}
 .fx-label{position:absolute;padding:1px 3px 2px;border-radius:3px;font-size:10.5px;line-height:1;white-space:nowrap;opacity:0}
-.fx-burst{position:absolute;opacity:0}
-.fx-burst svg{display:block;overflow:visible}
 .fx-word{position:absolute;left:0;top:0;font-weight:600;line-height:1;white-space:nowrap;display:none}
 .fx-word i{position:absolute;left:0;top:0;width:0;height:0;display:flex;align-items:center;justify-content:center;font-style:normal}`;
 doc.head.appendChild(sheet);
 
 // ---- state: idle | charge | deflate | hole | restore
-// "deflate" is ours alone; the attribute still says charge, because uh oh is still on screen.
+// "deflate" is ours alone; the attribute still says charge, because the big click is still on screen.
 let phase = 'idle';
 function setPhase(p) {
   phase = p;
@@ -68,7 +65,7 @@ function setPhase(p) {
   else if (html.dataset.fx !== attr) html.dataset.fx = attr;
 }
 
-let ui = null;  // our overlay: canvas, uh oh and the labels live here, nothing of the page does
+let ui = null;  // our overlay: canvas, the big click and the labels live here, nothing of the page does
 function overlay() {
   if (!ui) {
     ui = doc.createElement('div');
@@ -82,7 +79,6 @@ function overlay() {
 // ---- "click" and "wtf"
 // A tiny word on a ring around the cursor, anywhere but 4-5 o'clock where the arrow would cover it,
 // on a chip of the page's own paper so it reads over text.
-let newest = null;  // the latest "click" label: a double click takes it back and shouts instead
 function label(text, x, y, wtf) {
   const el = doc.createElement('span'), body = getComputedStyle(doc.body);
   const a = (80 + random() * 290) / 360 * TAU, c = cos(a), s = sin(a), r = 12 + random() * 14;
@@ -94,7 +90,6 @@ function label(text, x, y, wtf) {
   el.textContent = text;
   el.style.cssText = `left:${x}px;top:${y}px;color:${body.color};background:${paper};font-family:${body.fontFamily}`;
   overlay().appendChild(el);
-  if (!wtf) newest = el;
   // anchored by the side that faces the cursor, so it sits outside the ring wherever it lands
   const at = (opacity, push, scale, offset = null) => ({
     opacity, offset,
@@ -109,52 +104,9 @@ function label(text, x, y, wtf) {
   anim.onfinish = anim.oncancel = () => el.remove();
 }
 
-// ---- DOUBLE CLICK!
-// The one loud thing on a quiet page: a fight card from the 1966 Batman series. Fat slanted capitals with an
-// outline and a drop shadow on a jagged burst, next to the cursor, gone in well under a second.
-const CARDS = [['#e4002b', '#ffd400'], ['#ffd400', '#e4002b'], ['#0a8fdc', '#ffffff'], ['#ff7a00', '#fff6c2']];  // burst, letters
-const CARD_INK = '#141414';
-const CARD_W = 176, CARD_H = 132;  // px on screen; the drawing itself is in a 200 x 150 box around 0,0
-const CARD_FONT = '"Arial Black","Segoe UI Black","Helvetica Neue",Impact,"DejaVu Sans",Arial,sans-serif';
-function burst(x, y) {
-  const [paint, letters] = CARDS[floor(random() * CARDS.length)];
-  const spikes = 12 + floor(random() * 4), turn = random() * TAU;
-  let star = '';
-  for (let i = 0; i < spikes * 2; i++) {  // long and short points in turn, none quite like its neighbour
-    const a = turn + i / (spikes * 2) * TAU, r = i % 2 ? 0.6 + random() * 0.1 : 0.86 + random() * 0.14;
-    star += `${(cos(a) * r * 98).toFixed(1)},${(sin(a) * r * 73).toFixed(1)} `;
-  }
-  // textLength pins the width of each word, so a fallback font cannot push the lettering out of the burst
-  const word = (text, top, size, width) => `<text y="${top}" font-size="${size}" textLength="${width}" lengthAdjust="spacingAndGlyphs">${text}</text>`;
-  const words = word('DOUBLE', -5, 36, 112) + word('CLICK!', 31, 42, 124);
-  const el = doc.createElement('div');
-  el.className = 'fx-burst';
-  el.innerHTML = `<svg viewBox="-100 -75 200 150" width="${CARD_W}" height="${CARD_H}">
-<polygon points="${star}" transform="translate(5 6)" fill="${CARD_INK}"/>
-<polygon points="${star}" fill="${paint}" stroke="${CARD_INK}" stroke-width="3.5" stroke-linejoin="round"/>
-<g transform="rotate(-7) skewX(-10)" font-family='${CARD_FONT}' font-weight="900" text-anchor="middle">
-<g transform="translate(3.5 4.5)" fill="${CARD_INK}" stroke="${CARD_INK}" stroke-width="7" stroke-linejoin="round">${words}</g>
-<g fill="${letters}" stroke="${CARD_INK}" stroke-width="7" stroke-linejoin="round" paint-order="stroke">${words}</g>
-</g></svg>`;
-  // above the cursor, a little to one side; below it when there is no room; never on top of it
-  const vw = html.clientWidth, vh = html.clientHeight, reach = CARD_H / 2 + 22;
-  const side = (random() < 0.5 ? -1 : 1) * (20 + random() * 50);
-  const cx = min(max(x + side, CARD_W / 2 + 6), vw - CARD_W / 2 - 6);
-  const cy = y - reach - CARD_H / 2 > 0 ? y - reach : min(y + reach, vh - CARD_H / 2 - 6);
-  el.style.cssText = `left:${cx}px;top:${cy}px`;
-  overlay().appendChild(el);
-  const tilt = (random() - 0.5) * 14;
-  const at = (opacity, scale, offset = null) => ({ opacity, offset, transform: `translate(-50%,-50%) rotate(${tilt}deg) scale(${scale})` });
-  const anim = calm.matches
-    ? el.animate([at(1, 1), at(1, 1, 0.85), at(0, 1)], { duration: 600, fill: 'both' })
-    : el.animate([at(0, 0.15), at(1, 1.22, 0.16), at(1, 0.94, 0.26), at(1, 1, 0.34), at(1, 1, 0.8), at(1, 1.12, 0.9), at(0, 1.5)],
-      { duration: 720, fill: 'both' });
-  anim.onfinish = anim.oncancel = () => el.remove();
-}
-
-// ---- uh oh
-const WORD = 'uh oh', N = WORD.length;
-const GIVE = { u: 0.55, h: 0.8, o: 0.55, ' ': 0.3 };  // how far each letter lets itself be stretched
+// ---- the big click
+const WORD = 'click', N = WORD.length;
+const GIVE = { c: 0.6, l: 0.3, i: 0.3, k: 0.7 };  // how far each letter lets itself be stretched; stems barely give
 const HEAT = [[214, 40, 24], [255, 128, 20], [255, 246, 220]];
 const word = { el: null, dim: null, glyphs: [], pose: [], wide: {}, ink: [0, 0, 0], family: '', peak: 100, size: 0, x: 0, y: 0 };
 let pen = null;  // scratch 2D context, for measuring text
@@ -232,7 +184,7 @@ function strain(u, t, dt, fade) {
 // ---- census: what does <main> actually render?
 // Text per character (Range rects), img, inline svg, hr; no class names, no knowledge of this page.
 // Everything is described in device pixels in document space: `sprites` are the distinct things to
-// rasterise, `pieces` say where they go. It walks a few ms per frame so uh oh never stutters.
+// rasterise, `pieces` say where they go. It walks a few ms per frame so the big click never stutters.
 const PAINT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'opacity', 'fill-opacity', 'stroke-opacity', 'color'];
 const drawn = new Map();  // serialised svg -> decoded Image, kept between holds
 const SHARDS = 24, SPARKS = 150, EXTRAS = WORD.length * SHARDS + SPARKS;
@@ -458,7 +410,7 @@ function census(dpr) {
   const rendered = (el) => (el.checkVisibility ? el.checkVisibility() || getComputedStyle(el).display === 'contents'
     : !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length));
 
-  // The cast that is not on the page: uh oh at bursting size (it shatters into shards) and a spark.
+  // The cast that is not on the page: the big click at bursting size (it shatters into shards) and a spark.
   const F = word.peak;
   for (const ch of new Set(WORD)) {
     sprites.set('word|' + ch, {
@@ -573,7 +525,7 @@ function cast(cap, tex, dpr) {
     p.hy[i] = (q.y + q.h / 2) / dpr;
     if (q.g >= 0) { p.grp[i] = q.g; p.offx[i] = p.hx[i] - G.hx[q.g]; p.offy[i] = p.hy[i] - G.hy[q.g]; }
   }
-  // shards: each letter of uh oh in a 4x6 grid; hx/hy hold the offset from the letter's centre
+  // shards: each letter of the big click in a 4x6 grid; hx/hy hold the offset from the letter's centre
   for (const ch of WORD) {
     const sp = cap.sprites.get('word|' + ch);
     for (let j = 0; j < SHARDS; j++, i++) {
@@ -783,7 +735,7 @@ function initGL() {
   if (!g || (!two && !ext)) return false;
 
   // Compile and link without asking how it went: the answer blocks until the driver is done, and the
-  // ray marcher can take a while the first time. ready() polls instead, so uh oh keeps moving meanwhile.
+  // ray marcher can take a while the first time. ready() polls instead, so the big click keeps moving meanwhile.
   const parallel = g.getExtension('KHR_parallel_shader_compile');
   const build = (vs, fs, attribs) => {
     const p = g.createProgram(), shaders = [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]].map(([type, src]) => {
@@ -1337,11 +1289,6 @@ function onUp(e, lost) {
 }
 
 window.addEventListener('pointerdown', onDown, true);
-window.addEventListener('dblclick', (e) => {
-  if (e.button !== 0 || phase !== 'idle') return;
-  if (newest) newest.remove();  // the burst replaces the second "click"
-  burst(e.clientX, e.clientY);
-}, true);
 window.addEventListener('click', (e) => {
   if (now() < quiet) { quiet = 0; e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);

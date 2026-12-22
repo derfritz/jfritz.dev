@@ -11,6 +11,7 @@
 <meta property="og:title" content="Jürgen Fritz, Principal Full-Stack Engineer &amp; Architect">
 <meta property="og:description" content="20+ years of business-critical systems in banking, trading, insurance and telecom. The kind that cannot go down.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
 <link rel="stylesheet" href="style.css">
 <script src="fx.js" defer></script>
 </head>
@@ -28,6 +29,8 @@
   <ul>
     <li><a href="https://github.com/derfritz" data-key="g" target="_blank" rel="noopener">[G] GitHub</a></li>
     <li><a href="https://www.linkedin.com/in/juergenfritz" data-key="l" target="_blank" rel="noopener">[L] LinkedIn</a></li>
+    <li hidden><button type="button" class="print" data-key="p">[P] CV</button></li>
+    <li hidden><button type="button" class="theme" data-key="t">[T] Theme: <span>Auto</span></button></li>
   </ul>
 </nav>
 
@@ -37,7 +40,7 @@
     <p class="lede">Principal full-stack engineer and architect. 20+ years of business-critical systems in banking, trading, insurance and telecom - the kind that cannot go down.</p>
   </div>
   <figure>
-    <img src="assets/juergen-fritz-crt.png" width="192" height="255" alt="Jürgen Fritz twirling his moustache in front of a lake, as seen on a small CRT screen">
+    <img src="assets/juergen-fritz.jpg" width="192" height="256" alt="Jürgen Fritz twirling his moustache in front of a lake">
     <figcaption><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c-3.3 0-6 2.7-6 6 0 4.5 6 13 6 13s6-8.5 6-13c0-3.3-2.7-6-6-6zm0 8.7c-1.5 0-2.7-1.2-2.7-2.7S10.5 5.8 12 5.8s2.7 1.2 2.7 2.7-1.2 2.7-2.7 2.7z"/></svg>Steyr, Austria</figcaption>
   </figure>
 </header>
@@ -45,22 +48,22 @@
 <div class="two">
   <section>
     <h2 class="label">/ Now</h2>
-    <p class="big">Working on <b>MATS</b>, the securities trading platform of Erste Group: market data, order flow, high-throughput Java/Spring services, and practical AI tooling for development workflows.</p>
+    <p class="big">Working on <b>MATS</b>, the securities trading platform of Erste Group: market data, order flow, high-throughput Java/Spring services, and practical AI tooling for development workflows. <b>Bias for simplicity.</b> Curious about everything else.</p>
   </section>
   <section>
     <h2 class="label">/ Before</h2>
-    <p class="big">Founded a software company, led engineering teams, modernized legacy mainframe workflows and shipped enterprise products from architecture to production. <b>Bias for simplicity.</b> Curious about everything else.</p>
+    <p class="big">Founded a software company, led engineering teams, modernized legacy mainframe workflows and shipped enterprise products from architecture to production.</p>
   </section>
 </div>
 
 <section class="facts">
   <h2 class="label">/ Facts</h2>
   <ul>
-    <li>Engineering since <span class="tag">2002</span></li>
-    <li>Orders per day on MATS <span class="tag">&gt;100k</span></li>
-    <li>Markets <span class="tag">100+</span></li>
-    <li>Largest team led <span class="tag">17</span></li>
-    <li>Companies founded <span class="tag">1</span></li>
+    <li><span class="num">2002</span>Engineering since</li>
+    <li><span class="num">2010</span>Independent since</li>
+    <li><span class="num">17</span>Largest team led</li>
+    <li><span class="num">1</span>Companies founded</li>
+    <li><span class="num">12</span>Projects</li>
   </ul>
 </section>
 
@@ -71,7 +74,7 @@
   <details open>
     <summary><span class="when">■ 2019 – now</span><span class="what">Securities Trading Platform MATS</span><span class="tag">Trading</span><span class="toggle"><span class="plus">+</span><span class="minus">−</span></span></summary>
     <div class="more">
-      <p>MATS as the principal Order Management Solution for Erste Group is currently processing &gt;100k orders/day across 100+ markets and used by traders and customers across the CEE region now for the 5th year. Principal UI architect. Designed and implemented various components, including trader- and customer-facing UI applications, covering high-frequency market data, order management across Central Europe, DMA/FIX/SWIFT/ETI connectivity, market orders, fund and RFQ flows. Designed and built a trading desk monitoring &amp; P/L analytics solution end-to-end. Built an agentic workflow tool to support software development and requirements engineering.</p>
+      <p>MATS is the principal Order Management Solution for Erste Group, which handles &gt;100k orders/day across 100+ markets. It is used by traders and customers across the CEE region, now for the 8th year. Principal UI architect. Designed and implemented various components, including trader- and customer-facing UI applications, covering high-frequency market data, order management across Central Europe, DMA/FIX/SWIFT/ETI connectivity, market orders, fund and RFQ flows. Designed and built a trading desk monitoring &amp; P/L analytics solution end-to-end. Built an agentic workflow tool to support software development and requirements engineering.</p>
       <p class="meta">■ Client: Erste Digital</p>
       <p class="meta">■ Stack: Angular, RxJS, NgRx, Spring Boot, Kafka, Hazelcast, Elasticsearch, MongoDB, OpenShift</p>
     </div>
@@ -133,10 +136,10 @@
 </section>
 
 <section class="block" id="roles">
-  <h2 class="huge">Roles<sup>(7)</sup></h2>
+  <h2 class="huge">Roles<sup>(9)</sup></h2>
   <div class="rowhead" aria-hidden="true"><span>/ Period</span><span>/ Role</span><span>/ At</span><span></span></div>
 
-  <details>
+  <details open>
     <summary><span class="when">■ 2010 – now</span><span class="what">Independent Consultant &amp; Architect</span><span class="tag">Self-employed</span><span class="toggle"><span class="plus">+</span><span class="minus">−</span></span></summary>
     <div class="more">
       <p>Independent contractor for banking, trading, telecom, media and workflow automation clients. Long-running engagements from architecture and business analysis to full-stack development, Camunda workflows and DevOps. Recently building Pi coding-agent extensions and experimenting with local domain-specific models.</p>
@@ -146,11 +149,25 @@
   </details>
 
   <details>
+    <summary><span class="when">■ 2024 – now</span><span class="what">Father</span><span class="tag">Lilia</span><span class="toggle"><span class="plus">+</span><span class="minus">−</span></span></summary>
+    <div class="more">
+      <p>Born 14.01.2024.</p>
+    </div>
+  </details>
+
+  <details>
     <summary><span class="when">■ 2019 – now</span><span class="what">Principal Software Development Engineer (Consultant)</span><span class="tag">Erste Digital</span><span class="toggle"><span class="plus">+</span><span class="minus">−</span></span></summary>
     <div class="more">
       <p>Principal full-stack engineer for Erste Group's Order Management System MATS. Principal UI architect for trader- and customer-facing applications. Own the real-time market data and order-flow UI stack. Work across business, backend and operations.</p>
       <p class="meta">■ Where: Vienna, via self-employment</p>
       <p class="meta">■ Stack: Angular, RxJS, NgRx, Spring Boot, WebSockets, Kafka, OpenShift</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="when">■ 2018 – now</span><span class="what">Father</span><span class="tag">Hannah</span><span class="toggle"><span class="plus">+</span><span class="minus">−</span></span></summary>
+    <div class="more">
+      <p>Born 27.03.2018.</p>
     </div>
   </details>
 
@@ -195,6 +212,39 @@
       <p class="meta">■ Stack: Java, JEE, JSP, JBoss, AIX</p>
     </div>
   </details>
+
+  <figure class="punchcard">
+    <div class="frame">
+<!-- punchcard -->
+<svg class="pc" viewBox="0 0 737.5 325" fill="currentColor" role="img" aria-label="Punch card: roles and projects from 2002 to 2026, one column per four months, with public GitHub contributions on the bottom row">
+<path class="pc-card" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" d="M30 .5H731a6 6 0 0 1 6 6V318.5a6 6 0 0 1-6 6H6.5a6 6 0 0 1-6-6V44Z"/>
+<path class="pc-rule" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" d="M64.25 14V318"/>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle" font-size="7">
+<text class="pc-year" x="68.6 77.3 94.7 103.4 120.8 129.5 146.9 155.6 173.0 181.7 199.1 207.8 225.2 233.9 251.3 260.0 277.4 286.1 303.5 312.2 329.6 338.3 355.7 364.4 381.8 390.5 407.9 416.6 434.0 442.7 460.1 468.8 486.2 494.9 512.3 521.0 538.4 547.1 564.5 573.2 590.6 599.3 616.7 625.4 642.8 651.5 668.9 677.6 695.0 703.7" y="11">02030405060708091011121314151617181920212223242526</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="77.5">000000000000000000000000000000000000000000000000000000000</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6" y="102.5">111111111111111111111111111111111111111111111111111</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="127.5">222222222222222222222222222222222222222222222222222222222222</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="152.5">333333333333333333333333333333333333333333333333333333333333333333</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="177.5">444444444444444444444444444444444444444444444444444444444444444444444444</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="202.5">555555555555555555555555555555555555555555555555555555555555555555</text>
+<text x="329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 660.2 668.9 677.6 686.3 695.0 703.7 712.4" y="227.5">666666666666666666666666666666666666666666666</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5" y="252.5">777777777777777777777777777777777777777777777777</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 460.1 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 564.5 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1" y="277.5">888888888888888888888888888888888888888888888888888888888888888888</text>
+<text x="68.6 77.3 86.0 94.7 103.4 112.1 120.8 129.5 138.2 146.9 155.6 164.3 173.0 181.7 190.4 199.1 207.8 216.5 225.2 233.9 242.6 251.3 260.0 268.7 277.4 286.1 294.8 303.5 312.2 320.9 329.6 338.3 347.0 355.7 364.4 373.1 381.8 390.5 399.2 407.9 416.6 425.3 434.0 442.7 451.4 468.8 477.5 486.2 494.9 503.6 512.3 521.0 529.7 538.4 547.1 555.8 573.2 581.9 590.6 599.3 608.0 616.7 625.4 634.1 642.8 651.5 668.9 677.6 695.0 703.7" y="302.5">9999999999999999999999999999999999999999999999999999999999999999999999</text>
+<g font-size="3.4"><text class="pc-num" x="25.1 33.8 42.5 51.2 59.9 68.6 77.3 86.0 94.7 102.4 104.5 111.0 113.1 119.7 121.8 128.4 130.6 137.1 139.2 145.8 147.9 154.5 156.7 163.2 165.3 171.9 174.0 180.6 182.8 189.3 191.4 198.0 200.2 206.7 208.8 215.4 217.5 224.1 226.2 232.8 234.9 241.5 243.6 250.2 252.3 258.9 261.1 267.6 269.8 276.3 278.4 285.1 287.2 293.8 295.9 302.4 304.6 311.1 313.2 319.8 321.9 328.6 330.7 337.2 339.4 345.9 348.1 354.6 356.8 363.3 365.4 372.1 374.2 380.8 382.9 389.4 391.6 398.1 400.2 406.8 408.9 415.5 417.6 424.2 426.4 432.9 435.1 441.6 443.8 450.3 452.4 459.0 461.1 467.8 469.9 476.4 478.6 485.1 487.2 493.8 495.9 502.5 504.6 511.2 513.3 520.0 522.0 528.6 530.7 537.4 539.4 546.1 548.1 554.8 556.8 563.5 565.5 572.1 574.2 580.9 582.9 589.6 591.6 598.2 600.3 607.0 609.0 615.6 617.7 624.4 626.4 633.1 635.1 641.8 643.8 650.5 652.5 659.1 661.2 667.9 669.9 676.6 678.6 685.2 687.3 694.0 696.0 702.6 704.7 711.4 713.4" y="87.5">1234567891011121314151617181920212223242526272829303132333435363738394041424344454647484950515253545556575859606162636465666768697071727374757677787980</text><text class="pc-num" x="25.1 33.8 42.5 51.2 59.9 68.6 77.3 86.0 94.7 102.4 104.5 111.0 113.1 119.7 121.8 128.4 130.6 137.1 139.2 145.8 147.9 154.5 156.7 163.2 165.3 171.9 174.0 180.6 182.8 189.3 191.4 198.0 200.2 206.7 208.8 215.4 217.5 224.1 226.2 232.8 234.9 241.5 243.6 250.2 252.3 258.9 261.1 267.6 269.8 276.3 278.4 285.1 287.2 293.8 295.9 302.4 304.6 311.1 313.2 319.8 321.9 328.6 330.7 337.2 339.4 345.9 348.1 354.6 356.8 363.3 365.4 372.1 374.2 380.8 382.9 389.4 391.6 398.1 400.2 406.8 408.9 415.5 417.6 424.2 426.4 432.9 435.1 441.6 443.8 450.3 452.4 459.0 461.1 467.8 469.9 476.4 478.6 485.1 487.2 493.8 495.9 502.5 504.6 511.2 513.3 520.0 522.0 528.6 530.7 537.4 539.4 546.1 548.1 554.8 556.8 563.5 565.5 572.1 574.2 580.9 582.9 589.6 591.6 598.2 600.3 607.0 609.0 615.6 617.7 624.4 626.4 633.1 635.1 641.8 643.8 650.5 652.5 659.1 661.2 667.9 669.9 676.6 678.6 685.2 687.3 694.0 696.0 702.6 704.7 711.4 713.4" y="313">1234567891011121314151617181920212223242526272829303132333435363738394041424344454647484950515253545556575859606162636465666768697071727374757677787980</text></g>
+</g>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="6.2"><text class="pc-name" x="21" y="27.3">INDEPENDENT</text><text class="pc-name" x="21" y="52.3">EMPLOYED</text><text class="pc-name" x="21" y="77.3">FLOAT</text><text class="pc-name" x="21" y="102.3">MATS</text><text class="pc-name" x="21" y="127.3">DANUBE</text><text class="pc-name" x="21" y="152.3">NORMAN</text><text class="pc-name" x="21" y="177.3">SABBATICAL</text><text class="pc-name" x="21" y="202.3">ING-DIBA</text><text class="pc-name" x="21" y="227.3">LEGACY</text><text class="pc-name" x="21" y="252.3">HANNAH</text><text class="pc-name" x="21" y="277.3">LILIA</text><text class="pc-name" x="21" y="302.3">GITHUB</text></g>
+<path class="pc-hole" d="M274.65 18.75h5.5v12.5h-5.5zM283.35 18.75h5.5v12.5h-5.5zM292.05 18.75h5.5v12.5h-5.5zM300.75 18.75h5.5v12.5h-5.5zM309.45 18.75h5.5v12.5h-5.5zM318.15 18.75h5.5v12.5h-5.5zM326.85 18.75h5.5v12.5h-5.5zM335.55 18.75h5.5v12.5h-5.5zM344.25 18.75h5.5v12.5h-5.5zM352.95 18.75h5.5v12.5h-5.5zM361.65 18.75h5.5v12.5h-5.5zM370.35 18.75h5.5v12.5h-5.5zM379.05 18.75h5.5v12.5h-5.5zM387.75 18.75h5.5v12.5h-5.5zM396.45 18.75h5.5v12.5h-5.5zM405.15 18.75h5.5v12.5h-5.5zM413.85 18.75h5.5v12.5h-5.5zM422.55 18.75h5.5v12.5h-5.5zM431.25 18.75h5.5v12.5h-5.5zM439.95 18.75h5.5v12.5h-5.5zM448.65 18.75h5.5v12.5h-5.5zM457.35 18.75h5.5v12.5h-5.5zM466.05 18.75h5.5v12.5h-5.5zM474.75 18.75h5.5v12.5h-5.5zM483.45 18.75h5.5v12.5h-5.5zM492.15 18.75h5.5v12.5h-5.5zM500.85 18.75h5.5v12.5h-5.5zM509.55 18.75h5.5v12.5h-5.5zM518.25 18.75h5.5v12.5h-5.5zM526.95 18.75h5.5v12.5h-5.5zM535.65 18.75h5.5v12.5h-5.5zM544.35 18.75h5.5v12.5h-5.5zM553.05 18.75h5.5v12.5h-5.5zM561.75 18.75h5.5v12.5h-5.5zM570.45 18.75h5.5v12.5h-5.5zM579.15 18.75h5.5v12.5h-5.5zM587.85 18.75h5.5v12.5h-5.5zM596.55 18.75h5.5v12.5h-5.5zM605.25 18.75h5.5v12.5h-5.5zM613.95 18.75h5.5v12.5h-5.5zM622.65 18.75h5.5v12.5h-5.5zM631.35 18.75h5.5v12.5h-5.5zM640.05 18.75h5.5v12.5h-5.5zM648.75 18.75h5.5v12.5h-5.5zM657.45 18.75h5.5v12.5h-5.5zM666.15 18.75h5.5v12.5h-5.5zM674.85 18.75h5.5v12.5h-5.5zM683.55 18.75h5.5v12.5h-5.5zM692.25 18.75h5.5v12.5h-5.5zM700.95 18.75h5.5v12.5h-5.5zM709.65 18.75h5.5v12.5h-5.5zM65.85 43.75h5.5v12.5h-5.5zM74.55 43.75h5.5v12.5h-5.5zM83.25 43.75h5.5v12.5h-5.5zM91.95 43.75h5.5v12.5h-5.5zM100.65 43.75h5.5v12.5h-5.5zM109.35 43.75h5.5v12.5h-5.5zM118.05 43.75h5.5v12.5h-5.5zM126.75 43.75h5.5v12.5h-5.5zM135.45 43.75h5.5v12.5h-5.5zM144.15 43.75h5.5v12.5h-5.5zM152.85 43.75h5.5v12.5h-5.5zM161.55 43.75h5.5v12.5h-5.5zM170.25 43.75h5.5v12.5h-5.5zM178.95 43.75h5.5v12.5h-5.5zM187.65 43.75h5.5v12.5h-5.5zM196.35 43.75h5.5v12.5h-5.5zM205.05 43.75h5.5v12.5h-5.5zM213.75 43.75h5.5v12.5h-5.5zM222.45 43.75h5.5v12.5h-5.5zM231.15 43.75h5.5v12.5h-5.5zM239.85 43.75h5.5v12.5h-5.5zM248.55 43.75h5.5v12.5h-5.5zM257.25 43.75h5.5v12.5h-5.5zM265.95 43.75h5.5v12.5h-5.5zM274.65 43.75h5.5v12.5h-5.5zM283.35 43.75h5.5v12.5h-5.5zM292.05 43.75h5.5v12.5h-5.5zM405.15 68.75h5.5v12.5h-5.5zM413.85 68.75h5.5v12.5h-5.5zM422.55 68.75h5.5v12.5h-5.5zM431.25 68.75h5.5v12.5h-5.5zM439.95 68.75h5.5v12.5h-5.5zM448.65 68.75h5.5v12.5h-5.5zM457.35 68.75h5.5v12.5h-5.5zM466.05 68.75h5.5v12.5h-5.5zM474.75 68.75h5.5v12.5h-5.5zM483.45 68.75h5.5v12.5h-5.5zM492.15 68.75h5.5v12.5h-5.5zM500.85 68.75h5.5v12.5h-5.5zM509.55 68.75h5.5v12.5h-5.5zM518.25 68.75h5.5v12.5h-5.5zM526.95 68.75h5.5v12.5h-5.5zM535.65 68.75h5.5v12.5h-5.5zM544.35 68.75h5.5v12.5h-5.5zM553.05 68.75h5.5v12.5h-5.5zM509.55 93.75h5.5v12.5h-5.5zM518.25 93.75h5.5v12.5h-5.5zM526.95 93.75h5.5v12.5h-5.5zM535.65 93.75h5.5v12.5h-5.5zM544.35 93.75h5.5v12.5h-5.5zM553.05 93.75h5.5v12.5h-5.5zM561.75 93.75h5.5v12.5h-5.5zM570.45 93.75h5.5v12.5h-5.5zM579.15 93.75h5.5v12.5h-5.5zM587.85 93.75h5.5v12.5h-5.5zM596.55 93.75h5.5v12.5h-5.5zM605.25 93.75h5.5v12.5h-5.5zM613.95 93.75h5.5v12.5h-5.5zM622.65 93.75h5.5v12.5h-5.5zM631.35 93.75h5.5v12.5h-5.5zM640.05 93.75h5.5v12.5h-5.5zM648.75 93.75h5.5v12.5h-5.5zM657.45 93.75h5.5v12.5h-5.5zM666.15 93.75h5.5v12.5h-5.5zM674.85 93.75h5.5v12.5h-5.5zM683.55 93.75h5.5v12.5h-5.5zM692.25 93.75h5.5v12.5h-5.5zM700.95 93.75h5.5v12.5h-5.5zM709.65 93.75h5.5v12.5h-5.5zM431.25 118.75h5.5v12.5h-5.5zM439.95 118.75h5.5v12.5h-5.5zM448.65 118.75h5.5v12.5h-5.5zM457.35 118.75h5.5v12.5h-5.5zM466.05 118.75h5.5v12.5h-5.5zM474.75 118.75h5.5v12.5h-5.5zM483.45 118.75h5.5v12.5h-5.5zM492.15 118.75h5.5v12.5h-5.5zM500.85 118.75h5.5v12.5h-5.5zM509.55 118.75h5.5v12.5h-5.5zM518.25 118.75h5.5v12.5h-5.5zM526.95 118.75h5.5v12.5h-5.5zM535.65 118.75h5.5v12.5h-5.5zM544.35 118.75h5.5v12.5h-5.5zM553.05 118.75h5.5v12.5h-5.5zM352.95 143.75h5.5v12.5h-5.5zM361.65 143.75h5.5v12.5h-5.5zM370.35 143.75h5.5v12.5h-5.5zM379.05 143.75h5.5v12.5h-5.5zM387.75 143.75h5.5v12.5h-5.5zM396.45 143.75h5.5v12.5h-5.5zM405.15 143.75h5.5v12.5h-5.5zM413.85 143.75h5.5v12.5h-5.5zM422.55 143.75h5.5v12.5h-5.5zM326.85 168.75h5.5v12.5h-5.5zM335.55 168.75h5.5v12.5h-5.5zM344.25 168.75h5.5v12.5h-5.5zM300.75 193.75h5.5v12.5h-5.5zM309.45 193.75h5.5v12.5h-5.5zM318.15 193.75h5.5v12.5h-5.5zM326.85 193.75h5.5v12.5h-5.5zM335.55 193.75h5.5v12.5h-5.5zM344.25 193.75h5.5v12.5h-5.5zM352.95 193.75h5.5v12.5h-5.5zM361.65 193.75h5.5v12.5h-5.5zM370.35 193.75h5.5v12.5h-5.5zM65.85 218.75h5.5v12.5h-5.5zM74.55 218.75h5.5v12.5h-5.5zM83.25 218.75h5.5v12.5h-5.5zM91.95 218.75h5.5v12.5h-5.5zM100.65 218.75h5.5v12.5h-5.5zM109.35 218.75h5.5v12.5h-5.5zM118.05 218.75h5.5v12.5h-5.5zM126.75 218.75h5.5v12.5h-5.5zM135.45 218.75h5.5v12.5h-5.5zM144.15 218.75h5.5v12.5h-5.5zM152.85 218.75h5.5v12.5h-5.5zM161.55 218.75h5.5v12.5h-5.5zM170.25 218.75h5.5v12.5h-5.5zM178.95 218.75h5.5v12.5h-5.5zM187.65 218.75h5.5v12.5h-5.5zM196.35 218.75h5.5v12.5h-5.5zM205.05 218.75h5.5v12.5h-5.5zM213.75 218.75h5.5v12.5h-5.5zM222.45 218.75h5.5v12.5h-5.5zM231.15 218.75h5.5v12.5h-5.5zM239.85 218.75h5.5v12.5h-5.5zM248.55 218.75h5.5v12.5h-5.5zM257.25 218.75h5.5v12.5h-5.5zM265.95 218.75h5.5v12.5h-5.5zM274.65 218.75h5.5v12.5h-5.5zM283.35 218.75h5.5v12.5h-5.5zM292.05 218.75h5.5v12.5h-5.5zM300.75 218.75h5.5v12.5h-5.5zM309.45 218.75h5.5v12.5h-5.5zM318.15 218.75h5.5v12.5h-5.5zM483.45 243.75h5.5v12.5h-5.5zM492.15 243.75h5.5v12.5h-5.5zM500.85 243.75h5.5v12.5h-5.5zM509.55 243.75h5.5v12.5h-5.5zM518.25 243.75h5.5v12.5h-5.5zM526.95 243.75h5.5v12.5h-5.5zM535.65 243.75h5.5v12.5h-5.5zM544.35 243.75h5.5v12.5h-5.5zM553.05 243.75h5.5v12.5h-5.5zM561.75 243.75h5.5v12.5h-5.5zM570.45 243.75h5.5v12.5h-5.5zM579.15 243.75h5.5v12.5h-5.5zM587.85 243.75h5.5v12.5h-5.5zM596.55 243.75h5.5v12.5h-5.5zM605.25 243.75h5.5v12.5h-5.5zM613.95 243.75h5.5v12.5h-5.5zM622.65 243.75h5.5v12.5h-5.5zM631.35 243.75h5.5v12.5h-5.5zM640.05 243.75h5.5v12.5h-5.5zM648.75 243.75h5.5v12.5h-5.5zM657.45 243.75h5.5v12.5h-5.5zM666.15 243.75h5.5v12.5h-5.5zM674.85 243.75h5.5v12.5h-5.5zM683.55 243.75h5.5v12.5h-5.5zM692.25 243.75h5.5v12.5h-5.5zM700.95 243.75h5.5v12.5h-5.5zM709.65 243.75h5.5v12.5h-5.5zM640.05 268.75h5.5v12.5h-5.5zM648.75 268.75h5.5v12.5h-5.5zM657.45 268.75h5.5v12.5h-5.5zM666.15 268.75h5.5v12.5h-5.5zM674.85 268.75h5.5v12.5h-5.5zM683.55 268.75h5.5v12.5h-5.5zM692.25 268.75h5.5v12.5h-5.5zM700.95 268.75h5.5v12.5h-5.5zM709.65 268.75h5.5v12.5h-5.5z"/>
+<path class="pc-git" fill="#e8400c" d="M457.35 293.75h5.5v12.5h-5.5zM561.75 293.75h5.5v12.5h-5.5zM657.45 293.75h5.5v12.5h-5.5zM683.55 293.75h5.5v12.5h-5.5zM709.65 293.75h5.5v12.5h-5.5z"/>
+</svg>
+<!-- /punchcard -->
+    </div>
+    <figcaption>
+      <p class="fig">[ Fig. 01 · Career card ]</p>
+      <p>75 columns, four months each, newest on the right. Rows: roles, projects, family, GitHub.</p>
+      <p><i class="sq" aria-hidden="true"></i>Public commits, the rest is covered by an NDA, or simply too tired to code.</p>
+    </figcaption>
+  </figure>
 </section>
 
 <section class="block" id="stack">
@@ -248,20 +298,141 @@
 </section>
 
 <footer>
-  <p>Jürgen Fritz, Steyr, Austria</p>
-  <p><a href="impressum.html" rel="nofollow">Impressum</a></p>
-  <p>Hand-written HTML. No cookies, no trackers, no framework.</p>
+  <div class="colophon">
+    <p>Jürgen Fritz, Steyr, Austria</p>
+    <p><a href="impressum.html" rel="nofollow">Impressum</a></p>
+    <p>Just HTML. No cookies, no trackers, no framework.</p>
+  </div>
+
+  <div class="walkman" role="group" aria-label="Cassette player, silent">
+    <svg viewBox="0 0 400 250" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="399" height="249" rx="10"/>
+      <rect x="30.5" y="17.5" width="339" height="215" rx="9"/>
+      <circle cx="42" cy="29" r="4"/><circle cx="358" cy="29" r="4"/><circle cx="42" cy="221" r="4"/><circle cx="358" cy="221" r="4"/>
+      <rect x="54.5" y="27.5" width="291" height="141" rx="4"/>
+      <rect class="stripe" x="55" y="54" width="290" height="7"/>
+      <line class="dim" x1="66" y1="78.5" x2="334" y2="78.5"/>
+      <text x="66" y="45" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9">TYPE II · CHROME</text>
+      <text x="334" y="47" text-anchor="end" font-family="Helvetica Neue, Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="300" letter-spacing="-0.6">C-90</text>
+      <rect x="66.5" y="102.5" width="21" height="27" rx="2"/>
+      <text class="side" x="77" y="122" text-anchor="middle" font-family="Helvetica Neue, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" font-weight="300">A</text>
+      <clipPath id="tape-window"><rect x="104" y="88" width="192" height="56" rx="28"/></clipPath>
+      <g clip-path="url(#tape-window)">
+        <circle class="pack" cx="140" cy="116" r="38.9"/>
+        <circle class="pack" cx="260" cy="116" r="27.8"/>
+      </g>
+      <rect x="104.5" y="88.5" width="191" height="55" rx="27.5"/>
+      <g class="reel" data-x="140"><circle cx="140" cy="116" r="13"/><circle cx="140" cy="116" r="8"/><path d="M140 108v2.6M140 124v-2.6M133.1 112l2.2 1.3M146.9 120l-2.2-1.3M133.1 120l2.2-1.3M146.9 112l-2.2 1.3"/></g>
+      <g class="reel" data-x="260"><circle cx="260" cy="116" r="13"/><circle cx="260" cy="116" r="8"/><path d="M260 108v2.6M260 124v-2.6M253.1 112l2.2 1.3M266.9 120l-2.2-1.3M253.1 120l2.2-1.3M266.9 112l-2.2 1.3"/></g>
+      <text x="200" y="160" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8" letter-spacing="1">STEREO · 2 × 45 MIN</text>
+      <path d="M96 232.5 110 196.5H290L304 232.5"/>
+      <circle cx="126" cy="216" r="5"/><circle cx="274" cy="216" r="5"/>
+      <rect x="150.5" y="209.5" width="12" height="9" rx="1"/><rect x="237.5" y="209.5" width="12" height="9" rx="1"/>
+      <rect x="189.5" y="206.5" width="21" height="13" rx="1"/>
+    </svg>
+    <div class="keys">
+      <button type="button" data-mode="play" aria-pressed="false" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg></button>
+      <button type="button" data-mode="stop" aria-label="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5h7v7h-7z"/></svg></button>
+      <button type="button" data-mode="rew" aria-pressed="false" aria-label="Rewind"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4v8L2 8zM14 4v8L8 8z"/></svg></button>
+      <button type="button" data-mode="ff" aria-pressed="false" aria-label="Fast forward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4v8l6-4zM8 4v8l6-4z"/></svg></button>
+      <span class="readout"><i class="led" aria-hidden="true"></i><span class="counter" aria-hidden="true">310</span></span>
+    </div>
+    <p class="plate"><span>Stereo cassette player</span><span>Auto stop</span></p>
+  </div>
 </footer>
 
 </main>
 
 <script>
-// The bracketed letters in the nav are real: W R S A C jump, G and L open in a new tab.
+// The bracketed letters in the nav are real: W R S A C jump, G and L open in a new tab, P prints the CV, T switches the theme.
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[a-z]$/i.test(e.key)) return;
-  const link = document.querySelector('nav a[data-key="' + e.key.toLowerCase() + '"]');
+  const link = document.querySelector('nav [data-key="' + e.key.toLowerCase() + '"]');
   if (link) link.click();
 });
+
+// Print as CV: expand every Work and Roles entry and move Contact under the hero, then restore right after.
+(() => {
+  const key = document.querySelector('.print');
+  const rows = [...document.querySelectorAll('details')];
+  const hero = document.querySelector('.hero');
+  const contact = document.getElementById('contact');
+  const footer = document.querySelector('footer');
+  let wasOpen = null;
+  const openAll = () => {
+    if (wasOpen) return;
+    wasOpen = rows.map((d) => d.open);
+    rows.forEach((d) => { d.open = true; });
+    hero.after(contact);
+  };
+  const restore = () => {
+    if (!wasOpen) return;
+    rows.forEach((d, i) => { d.open = wasOpen[i]; });
+    footer.before(contact);
+    wasOpen = null;
+  };
+  key.parentElement.hidden = false;
+  key.addEventListener('click', () => { openAll(); window.print(); });
+  addEventListener('beforeprint', openAll);
+  addEventListener('afterprint', restore);
+})();
+
+// Theme: Auto follows the system. The first press always changes the look (to the scheme the system is not
+// showing), the second pins the other one, the third goes back to Auto. A pin is kept in this browser only.
+(() => {
+  const root = document.documentElement, key = document.querySelector('.theme'), dark = matchMedia('(prefers-color-scheme: dark)');
+  const show = () => { key.lastChild.textContent = { light: 'Light', dark: 'Dark' }[root.dataset.theme] || 'Auto'; };
+  key.parentElement.hidden = false;
+  show();
+  key.addEventListener('click', () => {
+    const now = dark.matches ? 'dark' : 'light', other = dark.matches ? 'light' : 'dark';
+    const next = { auto: other, [other]: now, [now]: 'auto' }[root.dataset.theme || 'auto'];
+    if (next === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = next;
+    try { if (next === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch {}
+    show();
+  });
+})();
+
+// The tape in the footer. Silent: the tape runs at cassette speed, so the emptier reel turns faster, and
+// nothing runs while it is stopped or out of sight. It stops at either end; play again to turn it over.
+(() => {
+  const deck = document.querySelector('.walkman');
+  const reels = deck.querySelectorAll('.reel'), packs = deck.querySelectorAll('.pack');
+  const counter = deck.querySelector('.counter'), side = deck.querySelector('.side');
+  const HUB = 13, FULL = 46, SIDE = 45 * 60, SPEED = { play: 1, ff: 30, rew: -30, stop: 0 };
+  const radius = (wound) => Math.sqrt(HUB * HUB + wound * (FULL * FULL - HUB * HUB));
+  let mode = 'stop', at = 0.31, turn = [0, 0], seen = false, last = 0, frame = 0;
+
+  function draw() {
+    const r = [radius(1 - at), radius(at)];
+    packs.forEach((pack, i) => pack.setAttribute('r', r[i].toFixed(1)));
+    reels.forEach((reel, i) => reel.setAttribute('transform', `rotate(${turn[i].toFixed(1)} ${reel.dataset.x} 116)`));
+    counter.textContent = String(Math.min(999, Math.floor(at * 1000))).padStart(3, '0');
+  }
+  function tick(t) {
+    const dt = Math.min(0.1, (t - last) / 1000), rate = SPEED[mode], cap = 1440 * dt;  // past 4 turns a second it strobes
+    last = t;
+    at = Math.min(1, Math.max(0, at + rate * dt / SIDE));
+    [radius(1 - at), radius(at)].forEach((r, i) => { turn[i] = (turn[i] + Math.max(-cap, Math.min(cap, 3400 * rate * dt / r))) % 360; });
+    if ((at === 1 && rate > 0) || (at === 0 && rate < 0)) return set('stop');
+    draw();
+    frame = requestAnimationFrame(tick);
+  }
+  function set(next) {
+    if (next === 'play' && at === 1) { at = 0; side.textContent = side.textContent === 'A' ? 'B' : 'A'; }
+    mode = next;
+    deck.dataset.mode = next;
+    for (const key of deck.querySelectorAll('[aria-pressed]')) key.setAttribute('aria-pressed', key.dataset.mode === next);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    draw();
+    if (mode !== 'stop' && seen) { last = performance.now(); frame = requestAnimationFrame(tick); }
+  }
+  deck.addEventListener('click', (e) => { const key = e.target.closest('button'); if (key) set(key.dataset.mode); });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; set(mode); }).observe(deck);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) set('play');
+})();
 </script>
 </body>
 </html>

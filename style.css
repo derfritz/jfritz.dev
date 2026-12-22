@@ -1,13 +1,18 @@
 /* jfritz.dev
    System fonts only: a light grotesque set large and tight, the system monospace for small labels.
-   No webfonts, one image, no JavaScript needed to read anything. */
+   No webfonts, one image, no JavaScript needed to read anything.
+   The hardware it borrows from is cassette futurism: warm grey stock, international orange, spec codes
+   and status lights. Everything is a real element with a solid fill or border, because
+   fx.js redraws exactly that and nothing else (no pseudo-element content, gradients or dashed lines).
+   Colours follow the system unless the [T] switch in the nav pinned one: it sets <html data-theme>. */
 
 :root {
-  --paper: #eaeaea;
-  --ink: #1c1c1c;
-  --dim: #6a6a6a;
-  --chip: #dbdbdb;
-  --accent: #dc2626;
+  --paper: light-dark(#e6e5e0, #111110);
+  --ink: light-dark(#161616, #e6e5e0);
+  --dim: light-dark(#66655f, #98978f);
+  --chip: light-dark(#d6d5cf, #252523);
+  --accent: light-dark(#e8400c, #ff5b1f);
+  --on-accent: #161616;
   --sans: "Helvetica Neue", "Segoe UI", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --pad: clamp(12px, 1.4vw, 22px);
@@ -15,14 +20,12 @@
   color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #141414;
-    --ink: #eaeaea;
-    --dim: #9a9a9a;
-    --chip: #262626;
-    --accent: #f87171;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 *,
@@ -80,7 +83,8 @@ a:hover {
 }
 
 a:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -121,7 +125,8 @@ nav ul {
   gap: 3px;
 }
 
-nav a {
+nav a,
+nav button {
   display: block;
   padding: 0.5em 0.7em;
   border-radius: 2px;
@@ -129,9 +134,25 @@ nav a {
   text-decoration: none;
 }
 
-nav a:hover {
-  background: var(--ink);
-  color: var(--paper);
+nav button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+nav a:hover,
+nav button:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.theme span {
+  display: inline-block;
+  min-width: 5ch;  /* Auto, Light and Dark take the same room, so the nav does not jump */
+  text-align: left;
 }
 
 .label,
@@ -145,6 +166,16 @@ nav a:hover {
   border: 1px solid var(--dim);
   border-radius: 3px;
   white-space: nowrap;
+}
+
+.led {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;  /* 4px or more, so fx.js draws it round */
+  background: var(--accent);
 }
 
 /* hero */
@@ -173,31 +204,27 @@ h1 {
   letter-spacing: -0.035em;
 }
 
-/* The photo has its CRT look baked in: 85 scanlines of 3px, RGB stripes of 1px. One file pixel is one CSS
-   pixel, so it is shown at its natural size and never smoothed. */
-
-figure {
-  justify-self: start; /* the frame hugs the photo, also when the hero is a single column */
-  padding: 5px;
-  border: 1px solid var(--ink);
+.hero figure {
+  justify-self: start;
 }
 
-figure img {
+.hero figure img {
   display: block;
   width: 192px;
-  height: 255px;
-  image-rendering: pixelated;
+  height: 256px;
+  object-fit: cover;
 }
 
-figcaption {
+.hero figcaption {
   display: flex;
   align-items: center;
   gap: 0.4em;
-  padding-top: 6px;
+  padding-top: 7px;
+  color: var(--dim);
   font-size: 0.68rem;
 }
 
-figcaption svg,
+.hero figcaption svg,
 .pill svg {
   width: 1em;
   height: 1em;
@@ -237,14 +264,27 @@ figcaption svg,
 }
 
 .facts ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.9rem 2.2rem;
-  padding-top: 0.9rem;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.facts .tag {
-  margin-left: 0.5em;
+.facts li {
+  padding: 0.9rem 0.8rem 0.2rem;
+  border-left: 1px solid var(--ink);
+  line-height: 1.25;
+}
+
+.facts li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.num {
+  display: block;
+  margin: 0 0 0.5rem -0.04em;
+  font: 300 clamp(2.4rem, 5vw, 4.5rem)/0.9 var(--sans);
+  letter-spacing: -0.05em;
+  text-transform: none;
 }
 
 /* sections with a huge heading */
@@ -268,6 +308,7 @@ figcaption svg,
   margin-left: 0.3em;
   font-size: 0.19em;
   font-weight: 400;
+  color: var(--accent);
   letter-spacing: -0.03em;
   vertical-align: top;
 }
@@ -296,7 +337,8 @@ summary::-webkit-details-marker {
   display: none;
 }
 
-summary:hover .what {
+summary:hover .what,
+details[open] summary .what {
   color: var(--accent);
 }
 
@@ -331,6 +373,83 @@ details:not([open]) .minus {
   line-height: 1.35;
 }
 
+/* career punch card: compact, sitting beneath Roles with its legend beside it */
+
+.punchcard {
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(0, 22rem);
+  gap: 1rem clamp(1.25rem, 3vw, 2.5rem);
+  align-items: end;
+  margin-top: clamp(2rem, 4vw, 3rem);
+}
+
+.fig,
+.punchcard figcaption {
+  font: 400 0.75rem/1.35 var(--mono);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.fig {
+  color: var(--dim);
+}
+
+.frame {
+  padding: 8px;
+  border: 1px solid var(--ink);
+}
+
+/* the card itself, drawn by punchcard.py: printed in dim ink, punched through to the page's ink, GitHub in orange */
+
+.pc {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pc-card,
+.pc-rule {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pc-rule {
+  stroke: var(--dim);
+}
+
+.pc text {
+  fill: var(--dim);
+}
+
+.pc .pc-name,
+.pc .pc-year {
+  fill: var(--ink);
+}
+
+.pc-hole {
+  fill: var(--ink);
+}
+
+.pc-git,
+.sq {
+  fill: var(--accent);
+  background: var(--accent);
+}
+
+.punchcard figcaption {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sq {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+}
+
 /* column groups: stack, about, contact */
 
 .cols {
@@ -361,24 +480,147 @@ details:not([open]) .minus {
 }
 
 .pill:hover {
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.6rem 2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 2rem;
   margin-top: clamp(4.5rem, 10vw, 9rem);
   padding: 0.9rem 0 1.4rem;
   border-top: 1px solid var(--ink);
   font-size: 0.7rem;
 }
 
+.colophon {
+  display: grid;
+  gap: 0.6rem;
+  line-height: 1.3;
+}
+
+/* a pocket tape player, silent, drawn in the page's hairlines. Orange is the tape and the label stripe. */
+
+.walkman {
+  width: 440px;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid var(--ink);
+  border-radius: 18px;
+}
+
+.walkman svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.walkman svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.walkman text {
+  fill: currentColor;
+  stroke: none;
+}
+
+.walkman .stripe {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.walkman .pack {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  stroke: var(--accent);
+}
+
+.walkman .dim {
+  stroke: var(--dim);
+}
+
+.keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.keys button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.keys button svg {
+  width: 14px;
+  stroke-linejoin: round;
+}
+
+.keys button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.keys button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+
+.counter {
+  padding: 0.3em 0.45em;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.walkman:not([data-mode="play"], [data-mode="ff"], [data-mode="rew"]) .led {
+  border-color: var(--dim);
+  background: transparent;
+}
+
+.plate {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 10px;
+  color: var(--dim);
+}
+
 @media (max-width: 62rem) {
   .cols.four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .facts ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 1.2rem;
+  }
+
+  .facts li:nth-child(3n + 1) {
+    padding-left: 0;
+    border-left: 0;
   }
 }
 
@@ -386,8 +628,27 @@ footer {
   .hero,
   .two,
   .cols.four,
-  .cols.three {
+  .cols.three,
+  footer {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .punchcard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts li:nth-child(n) {
+    padding-left: 0.8rem;
+    border-left: 1px solid var(--ink);
+  }
+
+  .facts li:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
   }
 
   .rowhead {
@@ -416,8 +677,210 @@ footer {
   }
 }
 
+@page {
+  size: A4;
+  margin: 13mm 14mm;
+}
+
 @media print {
-  nav {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --paper: #ffffff;
+    --ink: #161616;
+    --dim: #5a5954;
+    --chip: #ecebe7;
+    --accent: #d9380a;
+    --on-accent: #161616;
+    --when: 7.4rem;
+  }
+
+  body {
+    background: #ffffff;
+    color: #161616;
+    font-size: 9.2pt;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  main {
+    padding: 0;
+  }
+
+  nav,
+  .toggle,
+  .facts,
+  .huge sup,
+  .punchcard,
+  footer {
     display: none;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16pt;
+    padding: 0 0 14pt;
+  }
+
+  h1 {
+    font-size: 36pt;
+    line-height: 0.9;
+  }
+
+  .lede {
+    max-width: 34em;
+    margin-top: 7pt;
+    font-size: 11pt;
+    line-height: 1.18;
+  }
+
+  .hero figure img {
+    width: 78pt;
+    height: auto;
+  }
+
+  .hero figcaption {
+    padding-top: 4pt;
+    font-size: 6pt;
+  }
+
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16pt;
+  }
+
+  .label,
+  .rowhead {
+    padding-bottom: 4pt;
+    font-size: 7pt;
+  }
+
+  .big {
+    margin-top: 7pt;
+    font-size: 9.5pt;
+    line-height: 1.32;
+  }
+
+  .big + .big {
+    margin-top: 4pt;
+  }
+
+  .block {
+    margin-top: 16pt;
+  }
+
+  .huge {
+    margin: 0 0 7pt -0.03em;
+    font-size: 22pt;
+    break-after: avoid;
+  }
+
+  .rowhead {
+    display: grid;
+    grid-template-columns: var(--when) minmax(0, 1fr) auto;
+    column-gap: 10pt;
+    break-after: avoid;
+  }
+
+  #work details:first-of-type,
+  #roles details:first-of-type {
+    border-top: 0;
+  }
+
+  details {
+    break-inside: avoid;
+  }
+
+  summary {
+    display: grid;
+    grid-template-columns: var(--when) minmax(0, 1fr) auto;
+    grid-template-areas: none;
+    column-gap: 10pt;
+    row-gap: 0;
+    align-items: baseline;
+    padding: 5pt 0 2pt;
+  }
+
+  .when,
+  .tag,
+  .what {
+    grid-area: auto;
+  }
+
+  .when,
+  .tag,
+  .meta {
+    font-size: 7pt;
+  }
+
+  .what {
+    font-size: 10.5pt;
+    font-weight: 500;
+  }
+
+  details[open] summary .what {
+    color: var(--ink);
+  }
+
+  .more {
+    max-width: none;
+    margin-left: calc(var(--when) + 10pt);
+    padding: 2pt 0 7pt;
+  }
+
+  .more p {
+    margin-bottom: 4pt;
+  }
+
+  .more .meta {
+    margin-bottom: 2pt;
+    color: var(--dim);
+  }
+
+  .cols {
+    gap: 12pt;
+    break-inside: avoid;
+  }
+
+  .cols.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cols.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #stack,
+  #about {
+    break-inside: avoid;
+  }
+
+  #contact {
+    margin: 0 0 18pt;
+    padding: 9pt 0;
+    border-top: 0.75pt solid #c8c7c1;
+    border-bottom: 0.75pt solid #c8c7c1;
+    break-inside: avoid;
+  }
+
+  #contact .huge {
+    display: none;
+  }
+
+  #contact .cols.three {
+    display: flex;
+    justify-content: space-between;
+    gap: 12pt;
+  }
+
+  .pill {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font: 400 7.8pt/1 var(--mono);
+    letter-spacing: 0;
   }
 }
