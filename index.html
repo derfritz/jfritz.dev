@@ -10,6 +10,7 @@
 <meta property="og:type" content="profile">
 <meta property="og:title" content="Jürgen Fritz, Principal Engineer &amp; Architect">
 <meta property="og:description" content="20+ years of business-critical systems in banking, trading, insurance and telecom. The kind that cannot go down.">
+<link rel="alternate" type="application/rss+xml" title="Jürgen Fritz — Blog" href="/blog/feed.xml">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
 <link rel="stylesheet" href="style.css">
@@ -20,6 +21,7 @@
 
 <nav aria-label="Sections and profiles">
   <ul>
+    <li hidden><a href="#blog" data-key="b">[B] Blog</a></li>
     <li><a href="#work" data-key="w">[W] Work</a></li>
     <li><a href="#roles" data-key="r">[R] Roles</a></li>
     <li><a href="#stack" data-key="s">[S] Stack</a></li>
@@ -65,6 +67,16 @@
     <li><span class="num">1</span>Companies founded</li>
     <li><span class="num">12</span>Projects</li>
   </ul>
+</section>
+
+<section class="block" id="blog" hidden>
+  <div class="blockhead">
+    <h2 class="huge">Blog<sup>(0)</sup></h2>
+    <a class="all" href="/blog/">All posts →</a>
+  </div>
+  <div class="rowhead" aria-hidden="true"><span>/ Date</span><span>/ Post</span><span>/ Topic</span><span></span></div>
+<!-- blog -->
+<!-- /blog -->
 </section>
 
 <section class="block" id="work">
@@ -344,7 +356,7 @@
 </main>
 
 <script>
-// The bracketed letters in the nav are real: W R S A C jump, G and L open in a new tab, P prints the CV, T switches the theme.
+// The bracketed letters in the nav are real: B W R S A C jump, G and L open in a new tab, P prints the CV, T switches the theme.
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[a-z]$/i.test(e.key)) return;
   const link = document.querySelector('nav [data-key="' + e.key.toLowerCase() + '"]');

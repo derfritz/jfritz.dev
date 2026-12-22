@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" fill="none">
+  <rect x="0.5" y="0.5" width="719" height="179" stroke="#66655f"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#66655f">
+    <text x="24" y="30">POSTS/&lt;SLUG&gt;/INDEX.MD</text>
+    <text x="275" y="30">BLOG.PY (STDLIB)</text>
+    <text x="515" y="30">_SITE/BLOG/&lt;SLUG&gt;/</text>
+  </g>
+  <rect x="24" y="52" width="176" height="84" stroke="#e8400c"/>
+  <rect x="272" y="52" width="176" height="84" stroke="#66655f"/>
+  <rect x="516" y="52" width="180" height="84" stroke="#66655f"/>
+  <path d="M200 94H268M261 88l7 6-7 6M448 94H512M505 88l7 6-7 6" stroke="#e8400c" stroke-width="1.5"/>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="14" fill="#888">
+    <text x="40" y="88">Markdown + assets</text>
+    <text x="40" y="108" font-size="11">frontmatter &amp; images</text>
+    <text x="288" y="88">Static build</text>
+    <text x="288" y="108" font-size="11">HTML + RSS + index</text>
+    <text x="532" y="88">Clean URLs</text>
+    <text x="532" y="108" font-size="11">/blog/ &amp; /blog/&lt;slug&gt;/</text>
+  </g>
+</svg>

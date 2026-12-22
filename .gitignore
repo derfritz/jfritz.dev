@@ -3,6 +3,7 @@
 impressum.html
 .claude/
 draft/
+blog/
 .env
 .env.*
 !.env.example

@@ -1,0 +1,881 @@
+"""Builds the blog for jfritz.dev from Markdown files in posts/.
+
+Reads posts/<slug>/index.md (with co-located images/assets) or posts/<slug>.md, renders:
+  - blog/<slug>/index.html  (individual post pages, plus any co-located assets)
+  - blog/index.html         (the /blog overview page)
+  - blog/feed.xml           (RSS 2.0 feed)
+and updates the recent-posts list between <!-- blog --> markers in index.html.
+
+    python3 blog.py              # build published posts
+    python3 blog.py --drafts     # also include posts with draft: true (for local preview)
+
+Frontmatter (between --- lines at top of file):
+    title: Post title
+    date: 2026-12-22
+    preamble: Short lead paragraph shown below the title, in link previews, and on /blog.
+    tag: Engineering             # optional
+    draft: false                 # optional
+
+Image placement in Markdown:
+    ![alt](img.png)                        # standard prose width
+    ![alt](img.png "Caption text")         # with caption
+    ![alt](img.png#wide "Caption")         # wide breakout
+    ![alt](img.png#full "Caption")         # full container width
+    ![alt](img.png#left "Caption")         # float left beside text
+    ![alt](img.png#right "Caption")        # float right beside text
+    ![alt](img.png#right,w=280 "Caption")  # float right with explicit max width (px)
+    Two or more consecutive image lines in one paragraph render side by side in a grid.
+    Raw HTML blocks (<figure>, <div>, <svg>, <aside>, <details>) pass through untouched.
+"""
+
+import argparse
+import datetime
+import email.utils
+import html
+import math
+import os
+import re
+import shutil
+import urllib.parse
+from pathlib import Path
+
+SITE = 'https://jfritz.dev'
+AUTHOR = 'Jürgen Fritz'
+POSTS_DIR = Path('posts')
+OUT_DIR = Path('blog')
+HOME_PAGE = Path('index.html')
+HOME_LIMIT = 5
+
+GISCUS = {
+    'repo': 'derfritz/jfritz.dev',
+    'repo_id': 'R_kgDOVIJ3Ng',
+    'category': 'Announcements',
+    'category_id': 'DIC_kwDOVIJ3Ns4DOIXm',
+}
+
+RAW_HTML_RE = re.compile(
+    r'^<(figure|div|svg|aside|details|table|iframe|video|audio|picture|blockquote|pre|hr|section|article|img)\b',
+    re.I,
+)
+IMG_LINE_RE = re.compile(r'^!\[([^\]]*)\]\(([^\s")]+)(?:\s+"([^"]*)")?\)$')
+HEADING_RE = re.compile(r'^(#{1,6})\s+(.*?)\s*#*$')
+UL_RE = re.compile(r'^[-*+]\s+(.*)$')
+OL_RE = re.compile(r'^\d+\.\s+(.*)$')
+HR_RE = re.compile(r'^(?:[-*_]\s*){3,}$')
+TABLE_SEP_RE = re.compile(r'^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$')
+
+THEME_BOOT = (
+    "<script>try { const t = localStorage.getItem('theme'); "
+    "if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>"
+)
+
+
+def slugify(text):
+    s = text.lower().strip()
+    s = re.sub(r'[^a-z0-9]+', '-', s).strip('-')
+    return s or 'section'
+
+
+def parse_frontmatter(raw):
+    meta = {}
+    body = raw
+    if raw.startswith('---\n') or raw.startswith('---\r\n'):
+        parts = re.split(r'\r?\n---\r?\n', raw[4:], maxsplit=1)
+        if len(parts) == 2:
+            fm, body = parts
+            cur_key = None
+            for line in fm.splitlines():
+                if not line.strip() or line.lstrip().startswith('#'):
+                    continue
+                if line[0].isspace() and cur_key:
+                    meta[cur_key] = (meta[cur_key] + ' ' + line.strip()).strip()
+                    continue
+                if ':' in line:
+                    k, v = line.split(':', 1)
+                    k = k.strip().lower()
+                    v = v.strip()
+                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+                        v = v[1:-1]
+                    meta[k] = v
+                    cur_key = k
+    return meta, body
+
+
+def render_image(alt, raw_src, title):
+    src = raw_src
+    classes = ['pic']
+    style = ''
+    if '#' in raw_src:
+        base, frag = raw_src.split('#', 1)
+        tokens = [t.strip() for t in re.split(r'[,&]', frag) if t.strip()]
+        kept = []
+        for tok in tokens:
+            if tok in ('wide', 'full', 'left', 'right', 'center'):
+                classes.append(tok)
+            elif tok.startswith('w=') and tok[2:].isdigit():
+                style = f' style="max-width:{tok[2:]}px"'
+            else:
+                kept.append(tok)
+        src = base + ('#' + '&'.join(kept) if kept else '')
+    cap = f'<figcaption>{render_inline(title)}</figcaption>' if title else ''
+    return (
+        f'<figure class="{" ".join(classes)}"{style}>'
+        f'<img src="{html.escape(src, quote=True)}" alt="{html.escape(alt, quote=True)}" loading="lazy">'
+        f'{cap}</figure>'
+    )
+
+
+def render_inline(text):
+    tokens = []
+
+    def stash(fragment):
+        tokens.append(fragment)
+        return f'\x00{len(tokens) - 1}\x00'
+
+    # Escaped characters
+    text = re.sub(r'\\([\\`*_{}\[\]()#+\-.!~])', lambda m: stash(html.escape(m.group(1))), text)
+    # Inline code
+    text = re.sub(r'`([^`]+)`', lambda m: stash(f'<code>{html.escape(m.group(1))}</code>'), text)
+    # Inline images
+    text = re.sub(
+        r'!\[([^\]]*)\]\(([^\s")]+)(?:\s+"([^"]*)")?\)',
+        lambda m: stash(
+            f'<img src="{html.escape(m.group(2), quote=True)}" alt="{html.escape(m.group(1), quote=True)}"'
+            + (f' title="{html.escape(m.group(3), quote=True)}"' if m.group(3) else '')
+            + ' loading="lazy">'
+        ),
+        text,
+    )
+
+    def make_link(label, url, title=None):
+        ext = url.startswith(('http://', 'https://'))
+        extra = ' target="_blank" rel="noopener"' if ext else ''
+        tattr = f' title="{html.escape(title, quote=True)}"' if title else ''
+        return stash(f'<a href="{html.escape(url, quote=True)}"{tattr}{extra}>{render_inline(label)}</a>')
+
+    # Markdown links [text](url "optional title")
+    text = re.sub(
+        r'\[([^\]]+)\]\(([^\s")]+)(?:\s+"([^"]*)")?\)',
+        lambda m: make_link(m.group(1), m.group(2), m.group(3)),
+        text,
+    )
+    # Autolinks <https://...>
+    text = re.sub(
+        r'<(https?://[^>]+)>',
+        lambda m: make_link(m.group(1), m.group(1)),
+        text,
+    )
+
+    text = html.escape(text)
+    text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
+    text = re.sub(r'__(.+?)__', r'<strong>\1</strong>', text)
+    text = re.sub(r'~~(.+?)~~', r'<del>\1</del>', text)
+    text = re.sub(r'(?<!\w)\*([^*]+?)\*(?!\w)', r'<em>\1</em>', text)
+    text = re.sub(r'(?<!\w)_([^_]+?)_(?!\w)', r'<em>\1</em>', text)
+
+    return re.sub(r'\x00(\d+)\x00', lambda m: tokens[int(m.group(1))], text)
+
+
+def highlight_code(code, lang):
+    """Build-time syntax highlighter (stdlib only). Emits <span class="tok-*"> with HTML-escaped text."""
+    lang = (lang or '').strip().lower()
+    aliases = {
+        'py': 'python', 'js': 'ts', 'javascript': 'ts', 'jsx': 'ts', 'tsx': 'ts', 'typescript': 'ts',
+        'kt': 'java', 'kotlin': 'java', 'cs': 'java', 'go': 'java', 'rust': 'java', 'rs': 'java', 'c': 'java', 'cpp': 'java',
+        'sh': 'bash', 'shell': 'bash', 'zsh': 'bash',
+        'yml': 'yaml', 'xml': 'html', 'svg': 'html',
+    }
+    fam = aliases.get(lang, lang)
+
+    kw_sets = {
+        'python': {
+            'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else',
+            'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'match', 'case',
+            'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield',
+            'True', 'False', 'None',
+        },
+        'ts': {
+            'as', 'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default',
+            'delete', 'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function',
+            'if', 'implements', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'private',
+            'protected', 'public', 'readonly', 'return', 'static', 'super', 'switch', 'this', 'throw', 'true',
+            'try', 'type', 'typeof', 'undefined', 'var', 'void', 'while', 'yield',
+        },
+        'java': {
+            'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class', 'const', 'continue',
+            'data', 'default', 'defer', 'do', 'double', 'else', 'enum', 'extends', 'false', 'final', 'finally',
+            'float', 'fn', 'for', 'fun', 'func', 'if', 'impl', 'implements', 'import', 'in', 'instanceof', 'int',
+            'interface', 'let', 'long', 'match', 'mut', 'new', 'null', 'object', 'override', 'package', 'private',
+            'protected', 'pub', 'public', 'record', 'return', 'sealed', 'short', 'static', 'struct', 'super',
+            'switch', 'synchronized', 'this', 'throw', 'throws', 'trait', 'true', 'try', 'type', 'val', 'var',
+            'void', 'volatile', 'when', 'while',
+        },
+        'bash': {
+            'case', 'do', 'done', 'elif', 'else', 'esac', 'export', 'fi', 'for', 'function', 'if', 'in', 'local',
+            'return', 'set', 'then', 'until', 'while', 'true', 'false',
+        },
+        'sql': {
+            'select', 'from', 'where', 'join', 'inner', 'left', 'right', 'outer', 'on', 'group', 'by', 'order',
+            'having', 'limit', 'offset', 'insert', 'into', 'values', 'update', 'set', 'delete', 'create', 'table',
+            'index', 'alter', 'drop', 'as', 'and', 'or', 'not', 'in', 'is', 'null', 'distinct', 'case', 'when',
+            'then', 'else', 'end', 'with', 'union', 'all', 'exists', 'asc', 'desc', 'true', 'false',
+        },
+        'json': {'true', 'false', 'null'},
+        'yaml': {'true', 'false', 'null', 'yes', 'no'},
+    }
+
+    if fam == 'html':
+        pat = re.compile(
+            r'(?P<c><!--[\s\S]*?-->)'
+            r'|(?P<t></?[a-zA-Z][\w:-]*|/?>)'
+            r'|(?P<s>"[^"]*"|\'[^\']*\')'
+            r'|(?P<k>\b[a-zA-Z_:][\w:.-]*(?=\s*=))'
+        )
+    elif fam == 'css':
+        pat = re.compile(
+            r'(?P<c>/\*[\s\S]*?\*/)'
+            r'|(?P<s>"[^"]*"|\'[^\']*\')'
+            r'|(?P<k>@[a-zA-Z-]+)'
+            r'|(?P<t>--[a-zA-Z0-9-]+|[a-zA-Z-]+(?=\s*:))'
+            r'|(?P<n>#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|pt|mm|vw|vh|%|s|ms|deg|ch|fr)?\b)'
+        )
+    elif fam == 'json':
+        pat = re.compile(
+            r'(?P<t>"(?:\\.|[^"\\])*"(?=\s*:))'
+            r'|(?P<s>"(?:\\.|[^"\\])*")'
+            r'|(?P<n>-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)'
+            r'|(?P<w>\b(?:true|false|null)\b)'
+        )
+    elif fam == 'yaml':
+        pat = re.compile(
+            r'(?P<c>#[^\n]*)'
+            r'|(?P<s>"(?:\\.|[^"\\])*"|\'[^\']*\')'
+            r'|(?P<t>^[ \t]*[A-Za-z0-9_.-]+(?=\s*:))'
+            r'|(?P<n>\b\d+(?:\.\d+)?\b)'
+            r'|(?P<w>\b(?:true|false|null|yes|no)\b)',
+            re.M,
+        )
+    elif fam == 'python':
+        pat = re.compile(
+            r'(?P<c>#[^\n]*)'
+            r'|(?P<s>[fFrRbBuU]{0,2}(?:"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'))'
+            r'|(?P<t>@[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)'
+            r'|(?P<n>\b(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.[\d_]+)?)\b)'
+            r'|(?P<w>\b[A-Za-z_]\w*\b)'
+        )
+    elif fam == 'bash':
+        pat = re.compile(
+            r'(?P<c>#[^\n]*)'
+            r'|(?P<s>"(?:\\.|[^"\\])*"|\'[^\']*\')'
+            r'|(?P<t>\$\{[^}]+\}|\$[A-Za-z_]\w*)'
+            r'|(?P<n>(?<!\w)--?[A-Za-z0-9-]+|\b\d+\b)'
+            r'|(?P<w>\b[A-Za-z_]\w*\b)'
+        )
+    elif fam == 'sql':
+        pat = re.compile(
+            r'(?P<c>--[^\n]*|/\*[\s\S]*?\*/)'
+            r'|(?P<s>\'(?:\'\'|[^\'\\])*\'|"(?:""|[^"\\])*")'
+            r'|(?P<n>\b\d+(?:\.\d+)?\b)'
+            r'|(?P<w>\b[A-Za-z_]\w*\b)'
+        )
+    elif fam in ('ts', 'java'):
+        pat = re.compile(
+            r'(?P<c>//[^\n]*|/\*[\s\S]*?\*/)'
+            r'|(?P<s>`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')'
+            r'|(?P<t>@[A-Za-z_]\w*)'
+            r'|(?P<n>\b(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.[\d_]+)?[lLfFdD]?)\b)'
+            r'|(?P<w>\b[A-Za-z_]\w*\b)'
+        )
+    else:
+        return html.escape(code)
+
+    kws = kw_sets.get(fam, set())
+    parts = []
+    pos = 0
+    for m in pat.finditer(code):
+        if m.start() > pos:
+            parts.append(html.escape(code[pos:m.start()]))
+        kind = m.lastgroup
+        val = m.group()
+        esc = html.escape(val)
+        if kind == 'w':
+            check = val.lower() if fam == 'sql' else val
+            if check in kws:
+                parts.append(f'<span class="tok-k">{esc}</span>')
+            elif fam in ('python', 'ts', 'java') and val[0].isupper() and any(ch.islower() for ch in val):
+                parts.append(f'<span class="tok-t">{esc}</span>')
+            elif fam in ('python', 'ts', 'java') and m.end() < len(code) and code[m.end()] == '(':
+                parts.append(f'<span class="tok-f">{esc}</span>')
+            else:
+                parts.append(esc)
+        else:
+            parts.append(f'<span class="tok-{kind}">{esc}</span>')
+        pos = m.end()
+    if pos < len(code):
+        parts.append(html.escape(code[pos:]))
+    return ''.join(parts)
+
+
+def split_table_row(line):
+    row = line.strip()
+    if row.startswith('|'):
+        row = row[1:]
+    if row.endswith('|'):
+        row = row[:-1]
+    return [c.strip() for c in row.split('|')]
+
+
+def render_markdown(md):
+    lines = md.replace('\r\n', '\n').split('\n')
+    out = []
+    seen_ids = {}
+    i, n = 0, len(lines)
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+
+        if not stripped:
+            i += 1
+            continue
+
+        # Fenced code blocks
+        if stripped.startswith('```'):
+            lang = stripped[3:].strip()
+            code_lines = []
+            i += 1
+            while i < n and not lines[i].strip().startswith('```'):
+                code_lines.append(lines[i])
+                i += 1
+            i += 1
+            lattr = f' data-lang="{html.escape(lang, quote=True)}"' if lang else ''
+            cls = f' class="language-{html.escape(lang, quote=True)}"' if lang else ''
+            highlighted = highlight_code('\n'.join(code_lines), lang)
+            out.append(f'<pre{lattr}><code{cls}>{highlighted}</code></pre>')
+            continue
+
+        # Raw HTML block passthrough (until blank line)
+        if RAW_HTML_RE.match(stripped):
+            block = []
+            while i < n and lines[i].strip():
+                block.append(lines[i])
+                i += 1
+            out.append('\n'.join(block))
+            continue
+
+        # Horizontal rule
+        if HR_RE.match(stripped):
+            out.append('<hr>')
+            i += 1
+            continue
+
+        # Heading
+        hm = HEADING_RE.match(stripped)
+        if hm:
+            level = len(hm.group(1))
+            text = hm.group(2)
+            base_id = slugify(re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text))
+            count = seen_ids.get(base_id, 0)
+            seen_ids[base_id] = count + 1
+            hid = base_id if count == 0 else f'{base_id}-{count + 1}'
+            out.append(f'<h{level} id="{hid}">{render_inline(text)}</h{level}>')
+            i += 1
+            continue
+
+        # Blockquote (with optional trailing attribution line starting with — or --)
+        if stripped.startswith('>'):
+            q_lines = []
+            while i < n and lines[i].strip().startswith('>'):
+                q_lines.append(re.sub(r'^\s*>\s?', '', lines[i]))
+                i += 1
+            attribution = ''
+            while q_lines and not q_lines[-1].strip():
+                q_lines.pop()
+            if q_lines and re.match(r'^(?:—|--)\s+\S', q_lines[-1].strip()):
+                attr_text = re.sub(r'^(?:—|--)\s+', '— ', q_lines.pop().strip())
+                attribution = f'<footer>{render_inline(attr_text)}</footer>'
+            inner = render_markdown('\n'.join(q_lines))
+            out.append(f'<blockquote>{inner}{attribution}</blockquote>')
+            continue
+
+        # Table
+        if '|' in stripped and i + 1 < n and TABLE_SEP_RE.match(lines[i + 1].strip()):
+            headers = split_table_row(lines[i])
+            i += 2
+            rows = []
+            while i < n and '|' in lines[i] and lines[i].strip():
+                rows.append(split_table_row(lines[i]))
+                i += 1
+            thead = ''.join(f'<th>{render_inline(c)}</th>' for c in headers)
+            tbody = ''.join(
+                '<tr>' + ''.join(f'<td>{render_inline(c)}</td>' for c in r) + '</tr>'
+                for r in rows
+            )
+            out.append(f'<div class="table-wrap"><table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table></div>')
+            continue
+
+        # Unordered list
+        if UL_RE.match(stripped):
+            items = []
+            while i < n and UL_RE.match(lines[i].strip()):
+                items.append(UL_RE.match(lines[i].strip()).group(1))
+                i += 1
+            out.append('<ul>' + ''.join(f'<li>{render_inline(it)}</li>' for it in items) + '</ul>')
+            continue
+
+        # Ordered list
+        if OL_RE.match(stripped):
+            items = []
+            while i < n and OL_RE.match(lines[i].strip()):
+                items.append(OL_RE.match(lines[i].strip()).group(1))
+                i += 1
+            out.append('<ol>' + ''.join(f'<li>{render_inline(it)}</li>' for it in items) + '</ol>')
+            continue
+
+        # Paragraph or standalone image / image gallery
+        para = []
+        while (
+            i < n
+            and lines[i].strip()
+            and not lines[i].strip().startswith(('```', '>'))
+            and not HEADING_RE.match(lines[i].strip())
+            and not HR_RE.match(lines[i].strip())
+            and not UL_RE.match(lines[i].strip())
+            and not OL_RE.match(lines[i].strip())
+            and not RAW_HTML_RE.match(lines[i].strip())
+        ):
+            para.append(lines[i].strip())
+            i += 1
+
+        img_matches = [IMG_LINE_RE.match(p) for p in para]
+        if all(img_matches):
+            figs = [render_image(m.group(1), m.group(2), m.group(3)) for m in img_matches]
+            if len(figs) == 1:
+                out.append(figs[0])
+            else:
+                out.append('<div class="gallery">' + ''.join(figs) + '</div>')
+        else:
+            out.append(f'<p>{render_inline(" ".join(para))}</p>')
+
+    return '\n'.join(out)
+
+
+def load_posts(include_drafts=False):
+    posts = []
+    if not POSTS_DIR.exists():
+        return posts
+
+    entries = []
+    for item in sorted(POSTS_DIR.iterdir()):
+        if item.name.startswith('.') or item.name.startswith('_'):
+            continue
+        if item.is_dir() and (item / 'index.md').exists():
+            entries.append((item.name, item / 'index.md', item))
+        elif item.is_file() and item.suffix == '.md':
+            entries.append((item.stem, item, None))
+
+    for slug, md_path, asset_dir in entries:
+        raw = md_path.read_text(encoding='utf-8')
+        meta, body = parse_frontmatter(raw)
+        is_draft = meta.get('draft', 'false').lower() in ('true', 'yes', '1')
+        if is_draft and not include_drafts:
+            continue
+
+        date_str = meta.get('date', '')
+        try:
+            date_obj = datetime.date.fromisoformat(date_str)
+        except ValueError:
+            raise SystemExit(f'{md_path}: invalid or missing date "{date_str}" (expected YYYY-MM-DD)')
+
+        title = meta.get('title')
+        if not title:
+            raise SystemExit(f'{md_path}: missing title in frontmatter')
+
+        preamble = meta.get('preamble') or meta.get('summary') or ''
+        tag = meta.get('tag', '')
+        words = len(re.findall(r'\b\w+\b', re.sub(r'```.*?```', '', body, flags=re.S)))
+        minutes = max(1, math.ceil(words / 220))
+
+        posts.append({
+            'slug': slug,
+            'title': title,
+            'date': date_str,
+            'date_obj': date_obj,
+            'preamble': preamble,
+            'tag': tag,
+            'draft': is_draft,
+            'minutes': minutes,
+            'body_html': render_markdown(body),
+            'asset_dir': asset_dir,
+            'url': f'/blog/{slug}/',
+            'canonical': f'{SITE}/blog/{slug}/',
+        })
+
+    posts.sort(key=lambda p: (p['date'], p['slug']), reverse=True)
+    return posts
+
+
+def nav_html(on_index=False):
+    blog_link = '<a href="/blog/" data-key="b" aria-current="page">[B] Blog</a>' if on_index else '<a href="/blog/" data-key="b">[B] Blog</a>'
+    return f"""<nav aria-label="Navigation and profiles">
+  <ul>
+    <li><a href="/" data-key="h">[H] Home</a></li>
+    <li>{blog_link}</li>
+  </ul>
+  <ul>
+    <li><a href="https://github.com/derfritz" data-key="g" target="_blank" rel="noopener">[G] GitHub</a></li>
+    <li><a href="https://www.linkedin.com/in/juergenfritz" data-key="l" target="_blank" rel="noopener">[L] LinkedIn</a></li>
+    <li hidden><button type="button" class="theme" data-key="t">[T] Theme: <span>Auto</span></button></li>
+  </ul>
+</nav>"""
+
+
+def page_scripts(with_post_features=False):
+    base = """// Bracketed nav keys: H goes home, B opens /blog, G and L open profiles, T cycles the theme.
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[a-z]$/i.test(e.key)) return;
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  const link = document.querySelector('nav [data-key="' + e.key.toLowerCase() + '"]');
+  if (link) link.click();
+});
+
+(() => {
+  const root = document.documentElement, key = document.querySelector('.theme'), dark = matchMedia('(prefers-color-scheme: dark)');
+  const show = () => { key.lastChild.textContent = { light: 'Light', dark: 'Dark' }[root.dataset.theme] || 'Auto'; };
+  const syncGiscus = () => {
+    const frame = document.querySelector('iframe.giscus-frame');
+    if (!frame) return;
+    const theme = root.dataset.theme || (dark.matches ? 'dark' : 'light');
+    frame.contentWindow.postMessage({ giscus: { setConfig: { theme } } }, 'https://giscus.app');
+  };
+  key.parentElement.hidden = false;
+  show();
+  key.addEventListener('click', () => {
+    const now = dark.matches ? 'dark' : 'light', other = dark.matches ? 'light' : 'dark';
+    const next = { auto: other, [other]: now, [now]: 'auto' }[root.dataset.theme || 'auto'];
+    if (next === 'auto') delete root.dataset.theme;
+    else root.dataset.theme = next;
+    try { if (next === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', next); } catch {}
+    show();
+    syncGiscus();
+  });
+})();"""
+
+    if not with_post_features:
+        return f'<script>\n{base}\n</script>'
+
+    post_js = """
+// Copy link button for zero-tracker sharing.
+(() => {
+  const btn = document.querySelector('.copy-link');
+  if (!btn) return;
+  const orig = btn.textContent;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(btn.dataset.url);
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = orig; }, 1800);
+    } catch {
+      window.prompt('Copy link:', btn.dataset.url);
+    }
+  });
+})();
+
+// Click-to-load giscus (GitHub Discussions): zero third-party requests until the reader asks for comments.
+(() => {
+  const btn = document.querySelector('.load-comments');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const host = btn.parentElement;
+    const theme = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    const s = document.createElement('script');
+    s.src = 'https://giscus.app/client.js';
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    for (const [k, v] of Object.entries(btn.dataset)) s.dataset[k] = v;
+    s.dataset.theme = theme;
+    btn.remove();
+    host.appendChild(s);
+  });
+})();"""
+    return f'<script>\n{base}\n{post_js}\n</script>'
+
+
+def render_post_page(post, newer, older):
+    desc = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', post['preamble'] or post['title'])
+    desc = re.sub(r'[*_`~]', '', desc)
+    tag_html = f'<span class="tag">{html.escape(post["tag"])}</span>' if post['tag'] else ''
+    draft_badge = '<span class="tag">Draft</span>' if post['draft'] else ''
+    preamble_html = f'<p class="lede">{render_inline(post["preamble"])}</p>' if post['preamble'] else ''
+
+    encoded_url = urllib.parse.quote(post['canonical'], safe='')
+    encoded_title = urllib.parse.quote(post['title'], safe='')
+    encoded_body = urllib.parse.quote(f"{post['title']}\n{post['canonical']}", safe='')
+
+    pager = []
+    if older:
+        pager.append(f'<a class="pager-prev" href="{older["url"]}">← {html.escape(older["title"])}</a>')
+    if newer:
+        pager.append(f'<a class="pager-next" href="{newer["url"]}">{html.escape(newer["title"])} →</a>')
+    pager_html = f'<nav class="pager" aria-label="Adjacent posts">{"".join(pager)}</nav>' if pager else ''
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(post['title'])} — {AUTHOR}</title>
+<meta name="description" content="{html.escape(desc, quote=True)}">
+<meta name="author" content="{AUTHOR}">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="{post['canonical']}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{html.escape(post['title'], quote=True)}">
+<meta property="og:description" content="{html.escape(desc, quote=True)}">
+<meta property="og:url" content="{post['canonical']}">
+<meta property="article:published_time" content="{post['date']}">
+<link rel="alternate" type="application/rss+xml" title="{AUTHOR} — Blog" href="/blog/feed.xml">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{THEME_BOOT}
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+
+{nav_html(on_index=False)}
+
+<article class="post">
+  <header class="post-head">
+    <p class="post-meta">
+      <time datetime="{post['date']}">■ {post['date']}</time>
+      <span>{post['minutes']} min read</span>
+      {tag_html}
+      {draft_badge}
+    </p>
+    <h1>{html.escape(post['title'])}</h1>
+    {preamble_html}
+  </header>
+
+  <div class="prose">
+{post['body_html']}
+  </div>
+
+  <aside class="share" aria-label="Share this post">
+    <h2 class="label">/ Share</h2>
+    <div class="share-actions">
+      <button type="button" class="pill copy-link" data-url="{post['canonical']}">Copy link</button>
+      <a class="pill" href="https://www.linkedin.com/sharing/share-offsite/?url={encoded_url}" target="_blank" rel="noopener">LinkedIn</a>
+      <a class="pill" href="mailto:?subject={encoded_title}&amp;body={encoded_body}">Email</a>
+    </div>
+  </aside>
+
+  <section class="comments" aria-label="Comments">
+    <h2 class="label">/ Comments</h2>
+    <div class="comments-host">
+      <button
+        type="button"
+        class="pill load-comments"
+        data-repo="{GISCUS['repo']}"
+        data-repo-id="{GISCUS['repo_id']}"
+        data-category="{GISCUS['category']}"
+        data-category-id="{GISCUS['category_id']}"
+        data-mapping="pathname"
+        data-strict="1"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="top"
+        data-lang="en"
+      >Load comments (GitHub Discussions)</button>
+      <p class="comments-note">Comments are powered by GitHub Discussions. Nothing loads until you click.</p>
+    </div>
+  </section>
+
+  {pager_html}
+</article>
+
+<footer class="blog-footer">
+  <div class="colophon">
+    <p><a href="/">← {AUTHOR}</a></p>
+    <p><a href="/blog/">All posts</a> · <a href="/blog/feed.xml">RSS</a> · <a href="/impressum.html" rel="nofollow">Impressum</a></p>
+    <p>Just HTML. No cookies, no trackers, no framework.</p>
+  </div>
+</footer>
+
+</main>
+{page_scripts(with_post_features=True)}
+</body>
+</html>
+"""
+
+
+def render_blog_index(posts):
+    if posts:
+        items = []
+        for p in posts:
+            tag = f'<span class="tag">{html.escape(p["tag"])}</span>' if p['tag'] else '<span></span>'
+            pre = f'<p class="post-preamble">{render_inline(p["preamble"])}</p>' if p['preamble'] else ''
+            items.append(
+                f'  <article class="post-item">\n'
+                f'    <a class="post-row" href="{p["url"]}">'
+                f'<span class="when">■ {p["date"]}</span>'
+                f'<span class="what">{html.escape(p["title"])}</span>'
+                f'{tag}'
+                f'<span class="toggle" aria-hidden="true">→</span></a>\n'
+                f'    {pre}\n'
+                f'  </article>'
+            )
+        list_html = '\n'.join(items)
+    else:
+        list_html = '  <p class="big">Nothing published yet.</p>'
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blog — {AUTHOR}</title>
+<meta name="description" content="Notes on architecture, systems engineering, and software craft by {AUTHOR}.">
+<meta name="author" content="{AUTHOR}">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="{SITE}/blog/">
+<link rel="alternate" type="application/rss+xml" title="{AUTHOR} — Blog" href="/blog/feed.xml">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{THEME_BOOT}
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+
+{nav_html(on_index=True)}
+
+<header class="blog-head">
+  <h1 class="huge">Blog<sup>({len(posts)})</sup></h1>
+  <p class="lede">Notes on architecture, systems that cannot go down, and practical engineering.</p>
+</header>
+
+<section class="blog-list" aria-label="All posts">
+  <div class="rowhead" aria-hidden="true"><span>/ Date</span><span>/ Post</span><span>/ Topic</span><span></span></div>
+{list_html}
+</section>
+
+<footer class="blog-footer">
+  <div class="colophon">
+    <p><a href="/">← {AUTHOR}</a></p>
+    <p><a href="/blog/feed.xml">RSS</a> · <a href="/impressum.html" rel="nofollow">Impressum</a></p>
+    <p>Just HTML. No cookies, no trackers, no framework.</p>
+  </div>
+</footer>
+
+</main>
+{page_scripts(with_post_features=False)}
+</body>
+</html>
+"""
+
+
+def render_rss(posts):
+    items = []
+    for p in posts:
+        dt = datetime.datetime(p['date_obj'].year, p['date_obj'].month, p['date_obj'].day, tzinfo=datetime.timezone.utc)
+        pub = email.utils.format_datetime(dt)
+        desc = html.escape(p['preamble'] or p['title'])
+        items.append(
+            f'  <item>\n'
+            f'    <title>{html.escape(p["title"])}</title>\n'
+            f'    <link>{p["canonical"]}</link>\n'
+            f'    <guid isPermaLink="true">{p["canonical"]}</guid>\n'
+            f'    <pubDate>{pub}</pubDate>\n'
+            f'    <description>{desc}</description>\n'
+            f'  </item>'
+        )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<rss version="2.0">\n'
+        '<channel>\n'
+        f'  <title>{AUTHOR} — Blog</title>\n'
+        f'  <link>{SITE}/blog/</link>\n'
+        f'  <description>Notes on architecture, systems engineering, and software craft by {AUTHOR}.</description>\n'
+        + '\n'.join(items)
+        + '\n</channel>\n</rss>\n'
+    )
+
+
+def update_homepage(posts):
+    page = HOME_PAGE.read_text(encoding='utf-8')
+    start, end = '<!-- blog -->', '<!-- /blog -->'
+
+    has_posts = bool(posts)
+    page = re.sub(
+        r'<li(?: hidden)?>(<a href="#blog" data-key="b">\[B\] Blog</a></li>)',
+        r'<li>\1' if has_posts else r'<li hidden>\1',
+        page,
+    )
+    page = re.sub(
+        r'<section class="block" id="blog"(?: hidden)?>',
+        '<section class="block" id="blog">' if has_posts else '<section class="block" id="blog" hidden>',
+        page,
+    )
+
+    count_sup = f'<sup>({len(posts)})</sup>'
+    page = re.sub(
+        r'(<section class="block" id="blog"(?: hidden)?>\s*<div class="blockhead">\s*<h2 class="huge">Blog)(?:<sup>\(\d+\)</sup>)?(</h2>)',
+        rf'\g<1>{count_sup}\g<2>',
+        page,
+    )
+    a = page.index(start) + len(start)
+    b = page.index(end)
+
+    recent = posts[:HOME_LIMIT]
+    if recent:
+        rows = []
+        for p in recent:
+            tag = f'<span class="tag">{html.escape(p["tag"])}</span>' if p['tag'] else '<span></span>'
+            rows.append(
+                f'  <a class="post-row" href="{p["url"]}">'
+                f'<span class="when">■ {p["date"]}</span>'
+                f'<span class="what">{html.escape(p["title"])}</span>'
+                f'{tag}'
+                f'<span class="toggle" aria-hidden="true">→</span></a>'
+            )
+        snippet = '\n'.join(rows)
+    else:
+        snippet = ''
+
+    HOME_PAGE.write_text(page[:a] + ('\n' + snippet + '\n' if snippet else '\n') + page[b:], encoding='utf-8')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Build blog pages for jfritz.dev')
+    parser.add_argument('--drafts', action='store_true', help='include draft posts')
+    args = parser.parse_args()
+
+    posts = load_posts(include_drafts=args.drafts)
+
+    if OUT_DIR.exists():
+        shutil.rmtree(OUT_DIR)
+    OUT_DIR.mkdir(parents=True)
+
+    for idx, post in enumerate(posts):
+        dest = OUT_DIR / post['slug']
+        dest.mkdir(parents=True)
+        newer = posts[idx - 1] if idx > 0 else None
+        older = posts[idx + 1] if idx + 1 < len(posts) else None
+        (dest / 'index.html').write_text(render_post_page(post, newer, older), encoding='utf-8')
+        if post['asset_dir']:
+            for asset in post['asset_dir'].iterdir():
+                if asset.name == 'index.md' or asset.name.startswith('.'):
+                    continue
+                target = dest / asset.name
+                if asset.is_dir():
+                    shutil.copytree(asset, target)
+                else:
+                    shutil.copy2(asset, target)
+
+    (OUT_DIR / 'index.html').write_text(render_blog_index(posts), encoding='utf-8')
+    (OUT_DIR / 'feed.xml').write_text(render_rss(posts), encoding='utf-8')
+    update_homepage(posts)
+    print(f'Built {len(posts)} post(s) into {OUT_DIR}/ and updated {HOME_PAGE}')
+
+
+if __name__ == '__main__':
+    main()

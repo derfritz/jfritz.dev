@@ -32,13 +32,16 @@ jobs:
       - name: Punch the card
         run: python3 punchcard.py || echo "::warning::GitHub could not be read, the committed punch card ships as it is"
 
+      - name: Build the blog
+        run: python3 blog.py
+
       - name: Assemble the site
         env:
           IMPRESSUM_HTML: ${{ secrets.IMPRESSUM_HTML }}
         run: |
           test -n "$IMPRESSUM_HTML" || { echo "The IMPRESSUM_HTML secret is missing"; exit 1; }
           mkdir _site
-          cp -R index.html style.css fx.js favicon.svg robots.txt assets _site/
+          cp -R index.html style.css fx.js favicon.svg robots.txt assets blog _site/
           printf '%s\n' "$IMPRESSUM_HTML" > _site/impressum.html
 
       - uses: actions/upload-pages-artifact@v3
