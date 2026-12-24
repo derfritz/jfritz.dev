@@ -283,7 +283,8 @@
   .preview-pane .post { margin-top: 0; }
   /* Keep wide/full previews constrained cleanly inside the split preview column */
   .preview-pane .pic.wide,
-  .preview-pane .pic.full {
+  .preview-pane .pic.full,
+  .preview-pane .gallery:has(.wide) {
     width: 100%;
     margin-left: 0;
     transform: none;
@@ -417,6 +418,8 @@ let localAssets = [];
 let sharedAssets = [];
 let previewTimer = 0;
 let autosaveTimer = 0;
+let previewAbort = null;
+let lastMetaKey = '';
 let acState = null;
 
 const SLASH_ITEMS = [
@@ -499,33 +502,58 @@ async function openPost(slug) {
   sharedAssets = data.sharedAssets || [];
   els.openBtn.href = `/blog/${current}/`;
   dirty = false;
+  lastMetaKey = `${els.title.value}|${els.date.value}|${isDraft}`;
   updateDraftButton();
   setStatus('Saved');
   loadList(current);
   renderPreview();
 }
 
+function patchDom(container, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = [...tpl.content.childNodes];
+  const prev = [...container.childNodes];
+  const n = Math.max(prev.length, next.length);
+  for (let i = 0; i < n; i++) {
+    const a = prev[i], b = next[i];
+    if (!b) { a.remove(); continue; }
+    if (!a) { container.appendChild(b); continue; }
+    if (!a.isEqualNode(b)) container.replaceChild(b, a);
+  }
+}
+
 async function renderPreview() {
-  if (!current) return;
-  const res = await fetch('/_api/preview', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(getPayload()),
-  });
+  if (!current || els.ws.classList.contains('mode-write')) return;
+  if (previewAbort) previewAbort.abort();
+  previewAbort = new AbortController();
+  let res;
+  try {
+    res = await fetch('/_api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(getPayload()),
+      signal: previewAbort.signal,
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    return;
+  }
   if (!res.ok) return;
   const d = await res.json();
   els.pvTitle.textContent = d.title || 'Untitled';
-  els.pvMeta.innerHTML =
+  const metaHtml =
     `<time>■ ${d.date || ''}</time><span>${d.minutes} min read</span>` +
     (d.tag ? `<span class="tag">${escapeHtml(d.tag)}</span>` : '') +
     (d.draft ? `<span class="tag">Draft</span>` : '');
+  if (els.pvMeta.innerHTML !== metaHtml) els.pvMeta.innerHTML = metaHtml;
   if (d.preambleHtml) {
-    els.pvPreamble.innerHTML = d.preambleHtml;
+    if (els.pvPreamble.innerHTML !== d.preambleHtml) els.pvPreamble.innerHTML = d.preambleHtml;
     els.pvPreamble.hidden = false;
   } else {
     els.pvPreamble.hidden = true;
   }
-  els.pvBody.innerHTML = d.bodyHtml;
+  patchDom(els.pvBody, d.bodyHtml);
 }
 
 function escapeHtml(s) {
@@ -544,7 +572,11 @@ async function savePost(silent = false) {
   if (res.ok) {
     dirty = false;
     setStatus(silent ? 'Autosaved' : 'Saved');
-    loadList(current);
+    const metaKey = `${els.title.value}|${els.date.value}|${isDraft}`;
+    if (!silent || metaKey !== lastMetaKey) {
+      lastMetaKey = metaKey;
+      loadList(current);
+    }
   } else {
     setStatus('Error: ' + (d.error || 'save failed'), true);
   }
@@ -554,9 +586,11 @@ function markDirty() {
   dirty = true;
   setStatus('Unsaved', true);
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(renderPreview, 120);
+  if (!els.ws.classList.contains('mode-write')) {
+    previewTimer = setTimeout(renderPreview, 350);
+  }
   clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => savePost(true), 1200);
+  autosaveTimer = setTimeout(() => savePost(true), 3000);
 }
 
 for (const inp of [els.title, els.date, els.tag, els.preamble, els.md]) {
@@ -802,6 +836,7 @@ document.querySelectorAll('[data-view]').forEach((b) => {
     b.classList.add('active');
     els.ws.classList.remove('mode-write', 'mode-preview');
     if (b.dataset.view !== 'split') els.ws.classList.add('mode-' + b.dataset.view);
+    if (b.dataset.view !== 'write') renderPreview();
   });
 });
 

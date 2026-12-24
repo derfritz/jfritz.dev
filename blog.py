@@ -47,6 +47,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import urllib.parse
@@ -119,10 +120,95 @@ def parse_frontmatter(raw):
     return meta, body
 
 
-def render_image(alt, raw_src, title):
+def image_dimensions(src, asset_dir=None):
+    """Read natural (width, height) from local PNG, GIF, JPEG, WebP, or SVG files (stdlib only)."""
+    if not src or src.startswith(('http://', 'https://', 'data:')):
+        return None
+    clean = src.split('#', 1)[0].split('?', 1)[0]
+    if clean.startswith('/'):
+        path = Path(clean.lstrip('/'))
+    elif asset_dir:
+        path = asset_dir / clean
+    else:
+        return None
+    if not path.is_file():
+        return None
+    try:
+        head = path.read_bytes()[:65536]
+    except OSError:
+        return None
+    # PNG
+    if len(head) >= 24 and head[:8] == b'\x89PNG\r\n\x1a\n':
+        w, h = struct.unpack('>II', head[16:24])
+        return (w, h) if w and h else None
+    # GIF
+    if len(head) >= 10 and head[:6] in (b'GIF87a', b'GIF89a'):
+        w, h = struct.unpack('<HH', head[6:10])
+        return (w, h) if w and h else None
+    # JPEG
+    if len(head) >= 4 and head[:2] == b'\xff\xd8':
+        i = 2
+        while i + 9 < len(head):
+            while i < len(head) and head[i] != 0xFF:
+                i += 1
+            while i < len(head) and head[i] == 0xFF:
+                i += 1
+            if i >= len(head):
+                break
+            m = head[i]
+            i += 1
+            if m in (0xD8, 0xD9, 0x01) or 0xD0 <= m <= 0xD7:
+                continue
+            if i + 2 > len(head):
+                break
+            seg_len = struct.unpack('>H', head[i:i + 2])[0]
+            if m in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF) and i + 7 <= len(head):
+                h, w = struct.unpack('>HH', head[i + 3:i + 7])
+                return (w, h) if w and h else None
+            i += seg_len
+        return None
+    # WebP
+    if len(head) >= 30 and head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        chunk = head[12:16]
+        if chunk == b'VP8X':
+            w = 1 + int.from_bytes(head[24:27], 'little')
+            h = 1 + int.from_bytes(head[27:30], 'little')
+            return (w, h) if w and h else None
+        if chunk == b'VP8 ' and len(head) >= 30:
+            w, h = struct.unpack('<HH', head[26:30])
+            return (w & 0x3FFF, h & 0x3FFF)
+        if chunk == b'VP8L' and len(head) >= 25:
+            bits = struct.unpack('<I', head[21:25])[0]
+            return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1)
+    # SVG
+    if path.suffix.lower() == '.svg':
+        text = head.decode('utf-8', errors='ignore')
+        vm = re.search(r'viewBox=["\']\s*[\d.-]+\s+[\d.-]+\s+([\d.]+)\s+([\d.]+)', text)
+        if vm:
+            w, h = float(vm.group(1)), float(vm.group(2))
+            return (int(round(w)), int(round(h))) if w > 0 and h > 0 else None
+    return None
+
+
+def strip_gif_loop(data):
+    """Remove the 19-byte NETSCAPE2.0/ANIMEXTS1.0 loop extension so a GIF plays once and stops on its last frame."""
+    for sig in (b'\x21\xff\x0bNETSCAPE2.0', b'\x21\xff\x0bANIMEXTS1.0'):
+        idx = data.find(sig)
+        if idx >= 0:
+            end = idx + len(sig)
+            while end < len(data):
+                sub_len = data[end]
+                end += 1 + sub_len
+                if sub_len == 0:
+                    break
+            return data[:idx] + data[end:]
+    return data
+
+
+def render_image(alt, raw_src, title, asset_dir=None, in_gallery=False):
     src = raw_src
     classes = ['pic']
-    style = ''
+    styles = []
     if '#' in raw_src:
         base, frag = raw_src.split('#', 1)
         tokens = [t.strip() for t in re.split(r'[,&]', frag) if t.strip()]
@@ -131,14 +217,35 @@ def render_image(alt, raw_src, title):
             if tok in ('wide', 'full', 'left', 'right', 'center'):
                 classes.append(tok)
             elif tok.startswith('w=') and tok[2:].isdigit():
-                style = f' style="max-width:{tok[2:]}px"'
+                if not in_gallery:
+                    styles.append(f'max-width:{tok[2:]}px')
             else:
                 kept.append(tok)
         src = base + ('#' + '&'.join(kept) if kept else '')
+    dims = image_dimensions(src, asset_dir=asset_dir)
+    dim_attrs = ''
+    if dims:
+        w, h = dims
+        dim_attrs = f' width="{w}" height="{h}"'
+        if in_gallery and h:
+            styles.append(f'--ar:{w / h:.4f}')
+    zoom_attr = ''
+    clean = src.split('#', 1)[0].split('?', 1)[0]
+    if (
+        asset_dir
+        and not clean.startswith(('http://', 'https://', '/', 'data:'))
+        and clean.lower().endswith('.gif')
+        and (asset_dir / clean).is_file()
+    ):
+        p = Path(clean)
+        once = str(p.with_name(p.stem + '.once.gif'))
+        zoom_attr = f' data-zoom="{html.escape(src, quote=True)}"'
+        src = once
+    style = f' style="{";".join(styles)}"' if styles else ''
     cap = f'<figcaption>{render_inline(title)}</figcaption>' if title else ''
     return (
         f'<figure class="{" ".join(classes)}"{style}>'
-        f'<img src="{html.escape(src, quote=True)}" alt="{html.escape(alt, quote=True)}" loading="lazy">'
+        f'<img src="{html.escape(src, quote=True)}"{zoom_attr} alt="{html.escape(alt, quote=True)}"{dim_attrs} loading="lazy">'
         f'{cap}</figure>'
     )
 
@@ -488,7 +595,7 @@ def split_table_row(line):
     return [c.strip() for c in row.split('|')]
 
 
-def render_markdown(md):
+def render_markdown(md, asset_dir=None):
     lines = md.replace('\r\n', '\n').split('\n')
     out = []
     seen_ids = {}
@@ -557,7 +664,7 @@ def render_markdown(md):
             if q_lines and re.match(r'^(?:—|--)\s+\S', q_lines[-1].strip()):
                 attr_text = re.sub(r'^(?:—|--)\s+', '— ', q_lines.pop().strip())
                 attribution = f'<footer>{render_inline(attr_text)}</footer>'
-            inner = render_markdown('\n'.join(q_lines))
+            inner = render_markdown('\n'.join(q_lines), asset_dir=asset_dir)
             out.append(f'<blockquote>{inner}{attribution}</blockquote>')
             continue
 
@@ -612,7 +719,8 @@ def render_markdown(md):
 
         img_matches = [IMG_LINE_RE.match(p) for p in para]
         if all(img_matches):
-            figs = [render_image(m.group(1), m.group(2), m.group(3)) for m in img_matches]
+            in_gallery = len(img_matches) > 1
+            figs = [render_image(m.group(1), m.group(2), m.group(3), asset_dir=asset_dir, in_gallery=in_gallery) for m in img_matches]
             if len(figs) == 1:
                 out.append(figs[0])
             else:
@@ -700,7 +808,7 @@ def load_posts(include_drafts=False):
             'tag': tag,
             'draft': is_draft,
             'minutes': minutes,
-            'body_html': render_markdown(body),
+            'body_html': render_markdown(body, asset_dir=asset_dir),
             'asset_dir': asset_dir,
             'url': f'/blog/{slug}/',
             'canonical': f'{SITE}/blog/{slug}/',
@@ -729,7 +837,7 @@ def page_scripts(with_post_features=False):
     base = """// Bracketed nav keys: H goes home, B opens /blog, G and L open profiles, T cycles the theme.
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[a-z]$/i.test(e.key)) return;
-  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.target.closest('input, textarea, [contenteditable]') || document.querySelector('dialog[open]')) return;
   const link = document.querySelector('nav [data-key="' + e.key.toLowerCase() + '"]');
   if (link) link.click();
 });
@@ -792,6 +900,29 @@ addEventListener('keydown', (e) => {
     btn.remove();
     host.appendChild(s);
   });
+})();
+
+// Click-to-zoom lightbox for post images using native <dialog> (click anywhere or press Esc to close).
+(() => {
+  const prose = document.querySelector('.prose');
+  if (!prose) return;
+  const dlg = document.createElement('dialog');
+  dlg.className = 'lightbox';
+  dlg.innerHTML = '<figure><img alt=""><figcaption></figcaption></figure>';
+  const img = dlg.querySelector('img'), cap = dlg.querySelector('figcaption');
+  document.body.appendChild(dlg);
+  prose.addEventListener('click', (e) => {
+    const target = e.target.closest('img');
+    if (!target || target.closest('a')) return;
+    img.src = target.dataset.zoom || target.currentSrc || target.src;
+    img.alt = target.alt || '';
+    const figcap = target.closest('figure')?.querySelector('figcaption');
+    cap.textContent = figcap ? figcap.textContent : (target.title || target.alt || '');
+    cap.hidden = !cap.textContent;
+    dlg.showModal();
+  });
+  dlg.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => { img.removeAttribute('src'); });
 })();"""
     return f'<script>\n{base}\n{post_js}\n</script>'
 
@@ -1039,31 +1170,74 @@ def update_homepage(posts):
     HOME_PAGE.write_text(page[:a] + ('\n' + snippet + '\n' if snippet else '\n') + page[b:], encoding='utf-8')
 
 
+def write_if_changed(path, text):
+    if path.exists() and path.read_text(encoding='utf-8') == text:
+        return
+    path.write_text(text, encoding='utf-8')
+
+
+def sync_asset(src, dst):
+    if src.is_dir():
+        dst.mkdir(parents=True, exist_ok=True)
+        keep = set()
+        for child in src.iterdir():
+            if child.name.startswith('.'):
+                continue
+            keep.add(child.name)
+            sync_asset(child, dst / child.name)
+        for old in list(dst.iterdir()):
+            if old.name not in keep:
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
+        return
+    st = src.stat()
+    if dst.exists():
+        dt = dst.stat()
+        if dt.st_size == st.st_size and int(dt.st_mtime) == int(st.st_mtime):
+            return
+    shutil.copy2(src, dst)
+
+
+def sync_gif_once(src, dst):
+    st = src.stat()
+    if dst.exists() and int(dst.stat().st_mtime) == int(st.st_mtime):
+        return
+    dst.write_bytes(strip_gif_loop(src.read_bytes()))
+    os.utime(dst, (st.st_atime, st.st_mtime))
+
+
 def build(include_drafts=False, quiet=False):
     posts = load_posts(include_drafts=include_drafts)
-
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)
-    OUT_DIR.mkdir(parents=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    keep_top = {'index.html', 'feed.xml'}
 
     for idx, post in enumerate(posts):
+        keep_top.add(post['slug'])
         dest = OUT_DIR / post['slug']
-        dest.mkdir(parents=True)
+        dest.mkdir(parents=True, exist_ok=True)
         newer = posts[idx - 1] if idx > 0 else None
         older = posts[idx + 1] if idx + 1 < len(posts) else None
-        (dest / 'index.html').write_text(render_post_page(post, newer, older), encoding='utf-8')
+        write_if_changed(dest / 'index.html', render_post_page(post, newer, older))
+        keep_files = {'index.html'}
         if post['asset_dir']:
             for asset in post['asset_dir'].iterdir():
                 if asset.name == 'index.md' or asset.name.startswith('.'):
                     continue
-                target = dest / asset.name
-                if asset.is_dir():
-                    shutil.copytree(asset, target)
-                else:
-                    shutil.copy2(asset, target)
+                keep_files.add(asset.name)
+                sync_asset(asset, dest / asset.name)
+                if asset.is_file() and asset.suffix.lower() == '.gif':
+                    once_name = f'{asset.stem}.once.gif'
+                    keep_files.add(once_name)
+                    sync_gif_once(asset, dest / once_name)
+        for old in list(dest.iterdir()):
+            if old.name not in keep_files:
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
 
-    (OUT_DIR / 'index.html').write_text(render_blog_index(posts), encoding='utf-8')
-    (OUT_DIR / 'feed.xml').write_text(render_rss(posts), encoding='utf-8')
+    for old in list(OUT_DIR.iterdir()):
+        if old.name not in keep_top:
+            shutil.rmtree(old) if old.is_dir() else old.unlink()
+
+    write_if_changed(OUT_DIR / 'index.html', render_blog_index(posts))
+    write_if_changed(OUT_DIR / 'feed.xml', render_rss(posts))
     update_homepage(posts)
     if not quiet:
         print(f'Built {len(posts)} post(s) into {OUT_DIR}/ and updated {HOME_PAGE}')
@@ -1303,11 +1477,17 @@ def cmd_serve(port=4175, open_editor=False):
                     slug = data.get('slug', '')
                     meta = data.get('meta') or {}
                     body = data.get('body', '')
-                    rendered = render_markdown(body)
+                    _, asset_dir = find_post_source(slug) if slug else (None, None)
+                    rendered = render_markdown(body, asset_dir=asset_dir)
                     if slug:
-                        # Rewrite relative image src paths to /blog/<slug>/<src> for live preview
+                        # Rewrite relative image src and data-zoom paths to /blog/<slug>/... for live preview
                         rendered = re.sub(
-                            r'(<img\b[^>]*\bsrc=")(?!https?://|/|data:)([^"]+)(")',
+                            r'(<img\b[^>]*\b(?:src|data-zoom)=")(?!https?://|/|data:)([^"]+)(")',
+                            rf'\1/blog/{slug}/\2\3',
+                            rendered,
+                        )
+                        rendered = re.sub(
+                            r'(\bdata-zoom=")(?!https?://|/|data:)([^"]+)(")',
                             rf'\1/blog/{slug}/\2\3',
                             rendered,
                         )
@@ -1400,7 +1580,11 @@ def cmd_serve(port=4175, open_editor=False):
                 self.send_json({'error': str(exc)}, 500)
 
         def end_headers(self):
-            self.send_header('Cache-Control', 'no-store')
+            p = urllib.parse.urlsplit(self.path).path.lower()
+            if p.endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.mp4', '.webm')):
+                self.send_header('Cache-Control', 'private, max-age=3600')
+            else:
+                self.send_header('Cache-Control', 'no-store')
             super().end_headers()
 
         def log_message(self, fmt, *args):
