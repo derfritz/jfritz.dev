@@ -190,18 +190,100 @@ def image_dimensions(src, asset_dir=None):
     return None
 
 
-def strip_gif_loop(data):
-    """Remove the 19-byte NETSCAPE2.0/ANIMEXTS1.0 loop extension so a GIF plays once and stops on its last frame."""
-    for sig in (b'\x21\xff\x0bNETSCAPE2.0', b'\x21\xff\x0bANIMEXTS1.0'):
-        idx = data.find(sig)
-        if idx >= 0:
-            end = idx + len(sig)
-            while end < len(data):
-                sub_len = data[end]
-                end += 1 + sub_len
-                if sub_len == 0:
+def _gif_header_end(data):
+    """Return byte offset after GIF header, Logical Screen Descriptor, and optional Global Color Table, or -1."""
+    if len(data) < 13 or data[:6] not in (b'GIF87a', b'GIF89a'):
+        return -1
+    packed = data[10]
+    gct_size = 3 * (1 << ((packed & 0x07) + 1)) if (packed & 0x80) else 0
+    end = 13 + gct_size
+    return end if end <= len(data) else -1
+
+
+def _iter_gif_blocks(data, start):
+    """Yield (kind, label, block_start, block_end) for top-level GIF blocks after the header."""
+    i = start
+    n = len(data)
+    while i < n:
+        b = data[i]
+        if b == 0x3B:
+            yield ('trailer', 0, i, i + 1)
+            return
+        if b == 0x21:
+            if i + 2 > n:
+                return
+            label = data[i + 1]
+            j = i + 2
+            while j < n:
+                sz = data[j]
+                j += 1 + sz
+                if sz == 0:
                     break
-            return data[:idx] + data[end:]
+            yield ('ext', label, i, min(j, n))
+            i = j
+        elif b == 0x2C:
+            if i + 10 > n:
+                return
+            packed = data[i + 9]
+            lct_size = 3 * (1 << ((packed & 0x07) + 1)) if (packed & 0x80) else 0
+            j = i + 10 + lct_size + 1  # +1 for LZW minimum code size
+            while j < n:
+                sz = data[j]
+                j += 1 + sz
+                if sz == 0:
+                    break
+            yield ('image', 0, i, min(j, n))
+            i = j
+        else:
+            return
+
+
+def is_animated_gif(data):
+    """Return True if data is a GIF containing two or more frames."""
+    start = _gif_header_end(data)
+    if start < 0:
+        return False
+    frames = 0
+    for kind, _, _, _ in _iter_gif_blocks(data, start):
+        if kind == 'image':
+            frames += 1
+            if frames >= 2:
+                return True
+    return False
+
+
+def strip_gif_loop(data):
+    """Remove NETSCAPE2.0/ANIMEXTS1.0 loop extensions so a GIF plays once and stops on its last frame."""
+    start = _gif_header_end(data)
+    if start < 0:
+        return data
+    out = bytearray(data[:start])
+    for kind, label, s, e in _iter_gif_blocks(data, start):
+        if kind == 'ext' and label == 0xFF and data[s:s + 14] in (
+            b'\x21\xff\x0bNETSCAPE2.0',
+            b'\x21\xff\x0bANIMEXTS1.0',
+        ):
+            continue
+        out.extend(data[s:e])
+    return bytes(out)
+
+
+def extract_gif_first_frame(data):
+    """Extract frame 0 of a GIF as a standalone single-frame static GIF."""
+    start = _gif_header_end(data)
+    if start < 0:
+        return data
+    out = bytearray(data[:start])
+    pending_gce = None
+    for kind, label, s, e in _iter_gif_blocks(data, start):
+        if kind == 'ext' and label == 0xF9:
+            pending_gce = data[s:e]
+        elif kind == 'image':
+            if pending_gce:
+                out.extend(pending_gce)
+            out.extend(data[s:e])
+            out.append(0x3B)
+            return bytes(out)
     return data
 
 
@@ -230,22 +312,26 @@ def render_image(alt, raw_src, title, asset_dir=None, in_gallery=False):
         if in_gallery and h:
             styles.append(f'--ar:{w / h:.4f}')
     zoom_attr = ''
+    gif_once_attr = ''
     clean = src.split('#', 1)[0].split('?', 1)[0]
     if (
         asset_dir
         and not clean.startswith(('http://', 'https://', '/', 'data:'))
         and clean.lower().endswith('.gif')
         and (asset_dir / clean).is_file()
+        and is_animated_gif((asset_dir / clean).read_bytes())
     ):
         p = Path(clean)
+        still = str(p.with_name(p.stem + '.still.gif'))
         once = str(p.with_name(p.stem + '.once.gif'))
+        gif_once_attr = f' data-gif-once="{html.escape(once, quote=True)}"'
         zoom_attr = f' data-zoom="{html.escape(src, quote=True)}"'
-        src = once
+        src = still
     style = f' style="{";".join(styles)}"' if styles else ''
     cap = f'<figcaption>{render_inline(title)}</figcaption>' if title else ''
     return (
         f'<figure class="{" ".join(classes)}"{style}>'
-        f'<img src="{html.escape(src, quote=True)}"{zoom_attr} alt="{html.escape(alt, quote=True)}"{dim_attrs} loading="lazy">'
+        f'<img src="{html.escape(src, quote=True)}"{gif_once_attr}{zoom_attr} alt="{html.escape(alt, quote=True)}"{dim_attrs} loading="lazy">'
         f'{cap}</figure>'
     )
 
@@ -920,9 +1006,100 @@ addEventListener('keydown', (e) => {
     cap.textContent = figcap ? figcap.textContent : (target.title || target.alt || '');
     cap.hidden = !cap.textContent;
     dlg.showModal();
+    document.dispatchEvent(new Event('lightboxchange'));
   });
   dlg.addEventListener('click', () => dlg.close());
-  dlg.addEventListener('close', () => { img.removeAttribute('src'); });
+  dlg.addEventListener('close', () => {
+    img.removeAttribute('src');
+    document.dispatchEvent(new Event('lightboxchange'));
+  });
+})();
+
+// Play-once GIFs: hold on the static first frame until fully visible in the viewport for >= 1s, then play once.
+(() => {
+  const imgs = [...document.querySelectorAll('.prose img[data-gif-once]')];
+  if (!imgs.length) return;
+
+  const DWELL_MS = 1000;
+  const TOL = 2; // tolerate subpixel rounding on Retina / fractional widths (notably Safari)
+
+  const isFullyVisible = (el) => {
+    if (document.hidden || document.querySelector('dialog[open]')) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return false;
+    const vv = window.visualViewport;
+    const left = vv ? vv.offsetLeft : 0;
+    const top = vv ? vv.offsetTop : 0;
+    const vw = vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth);
+    const vh = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight);
+    const right = left + vw;
+    const bottom = top + vh;
+    const visY = r.height <= vh ? (r.top >= top - TOL && r.bottom <= bottom + TOL) : (r.top <= top + TOL && r.bottom >= bottom - TOL);
+    const visX = r.width <= vw ? (r.left >= left - TOL && r.right <= right + TOL) : (r.left <= left + TOL && r.right >= right - TOL);
+    return visX && visY;
+  };
+
+  const items = imgs.map((img) => ({
+    img,
+    url: img.dataset.gifOnce,
+    played: false,
+    timer: null,
+  }));
+
+  const cancel = (st) => {
+    if (st.timer) {
+      clearTimeout(st.timer);
+      st.timer = null;
+    }
+  };
+
+  const cleanupIfDone = () => {
+    if (items.some((st) => !st.played)) return;
+    io.disconnect();
+    removeEventListener('scroll', checkAll);
+    removeEventListener('resize', checkAll);
+    document.removeEventListener('visibilitychange', checkAll);
+    document.removeEventListener('lightboxchange', checkAll);
+    window.visualViewport?.removeEventListener('resize', checkAll);
+    window.visualViewport?.removeEventListener('scroll', checkAll);
+  };
+
+  const play = (st) => {
+    st.timer = null;
+    if (st.played || !isFullyVisible(st.img)) return;
+    st.played = true;
+    st.img.dataset.gifPlayed = '1';
+    io.unobserve(st.img);
+    st.img.loading = 'eager';
+    // Cache-busting query ensures Safari decodes a fresh animation from frame 0 rather than reusing a finished cached state.
+    const sep = st.url.includes('?') ? '&' : '?';
+    st.img.src = st.url + sep + 'play=' + Date.now();
+    cleanupIfDone();
+  };
+
+  const check = (st) => {
+    if (st.played) return;
+    if (isFullyVisible(st.img)) {
+      if (!st.timer) st.timer = setTimeout(() => play(st), DWELL_MS);
+    } else {
+      cancel(st);
+    }
+  };
+
+  const checkAll = () => {
+    for (const st of items) check(st);
+  };
+
+  const io = new IntersectionObserver(checkAll, { threshold: [0, 0.5, 0.95, 1] });
+  for (const st of items) io.observe(st.img);
+
+  addEventListener('scroll', checkAll, { passive: true });
+  addEventListener('resize', checkAll, { passive: true });
+  document.addEventListener('visibilitychange', checkAll);
+  document.addEventListener('lightboxchange', checkAll);
+  window.visualViewport?.addEventListener('resize', checkAll, { passive: true });
+  window.visualViewport?.addEventListener('scroll', checkAll, { passive: true });
+  checkAll();
 })();"""
     return f'<script>\n{base}\n{post_js}\n</script>'
 
@@ -1197,12 +1374,27 @@ def sync_asset(src, dst):
     shutil.copy2(src, dst)
 
 
-def sync_gif_once(src, dst):
+def sync_gif_variants(src, dest):
+    """For animated GIFs, emit <stem>.once.gif (play once) and <stem>.still.gif (static first frame)."""
+    once_dst = dest / f'{src.stem}.once.gif'
+    still_dst = dest / f'{src.stem}.still.gif'
     st = src.stat()
-    if dst.exists() and int(dst.stat().st_mtime) == int(st.st_mtime):
-        return
-    dst.write_bytes(strip_gif_loop(src.read_bytes()))
-    os.utime(dst, (st.st_atime, st.st_mtime))
+    mtime = int(st.st_mtime)
+    if (
+        once_dst.exists() and int(once_dst.stat().st_mtime) == mtime
+        and still_dst.exists() and int(still_dst.stat().st_mtime) == mtime
+    ):
+        return [once_dst.name, still_dst.name]
+    data = src.read_bytes()
+    if not is_animated_gif(data):
+        return []
+    if not (once_dst.exists() and int(once_dst.stat().st_mtime) == mtime):
+        once_dst.write_bytes(strip_gif_loop(data))
+        os.utime(once_dst, (st.st_atime, st.st_mtime))
+    if not (still_dst.exists() and int(still_dst.stat().st_mtime) == mtime):
+        still_dst.write_bytes(extract_gif_first_frame(data))
+        os.utime(still_dst, (st.st_atime, st.st_mtime))
+    return [once_dst.name, still_dst.name]
 
 
 def build(include_drafts=False, quiet=False):
@@ -1225,9 +1417,7 @@ def build(include_drafts=False, quiet=False):
                 keep_files.add(asset.name)
                 sync_asset(asset, dest / asset.name)
                 if asset.is_file() and asset.suffix.lower() == '.gif':
-                    once_name = f'{asset.stem}.once.gif'
-                    keep_files.add(once_name)
-                    sync_gif_once(asset, dest / once_name)
+                    keep_files.update(sync_gif_variants(asset, dest))
         for old in list(dest.iterdir()):
             if old.name not in keep_files:
                 shutil.rmtree(old) if old.is_dir() else old.unlink()
@@ -1480,17 +1670,14 @@ def cmd_serve(port=4175, open_editor=False):
                     _, asset_dir = find_post_source(slug) if slug else (None, None)
                     rendered = render_markdown(body, asset_dir=asset_dir)
                     if slug:
-                        # Rewrite relative image src and data-zoom paths to /blog/<slug>/... for live preview
-                        rendered = re.sub(
-                            r'(<img\b[^>]*\b(?:src|data-zoom)=")(?!https?://|/|data:)([^"]+)(")',
-                            rf'\1/blog/{slug}/\2\3',
-                            rendered,
-                        )
-                        rendered = re.sub(
-                            r'(\bdata-zoom=")(?!https?://|/|data:)([^"]+)(")',
-                            rf'\1/blog/{slug}/\2\3',
-                            rendered,
-                        )
+                        # Rewrite relative image src, data-gif-once, and data-zoom paths to /blog/<slug>/... for live preview
+                        def _rewrite_img_attrs(m):
+                            return re.sub(
+                                r'(\b(?:src|data-gif-once|data-zoom)=")(?!https?://|/|data:)([^"]+)(")',
+                                rf'\1/blog/{slug}/\2\3',
+                                m.group(0),
+                            )
+                        rendered = re.sub(r'<img\b[^>]*>', _rewrite_img_attrs, rendered)
                     words = len(re.findall(r'\b\w+\b', re.sub(r'```.*?```', '', body, flags=re.S)))
                     minutes = max(1, math.ceil(words / 220))
                     preamble_html = render_inline(meta.get('preamble', '')) if meta.get('preamble') else ''
